@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}AI Advisor{% endblock %}
+{% block page_title %}AI Advisor{% endblock %}
+
+{% block content %}
+<div class="chat-layout">
+
+  <!-- Chat window -->
+  <div class="chat-window" id="chat-window">
+
+    {% if not history %}
+    <div class="chat-welcome">
+      <div class="chat-avatar">⬡</div>
+      <h3>Hello, {{ username }}!</h3>
+      <p>I'm your EFIS AI Advisor. I can answer questions about your financial metrics,
+         help you interpret your scores, and suggest strategies to improve your emergency fund.</p>
+      <div class="chat-suggestions">
+        <button class="suggestion-chip" onclick="fillInput(this)">How many months can I survive?</button>
+        <button class="suggestion-chip" onclick="fillInput(this)">Why is my rigidity score high?</button>
+        <button class="suggestion-chip" onclick="fillInput(this)">How can I improve my liquidity?</button>
+        <button class="suggestion-chip" onclick="fillInput(this)">What should I do if I lose my job?</button>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="chat-messages" id="chat-messages">
+      {% for msg in history %}
+      <div class="chat-msg chat-msg--{{ msg.role }}">
+        <div class="msg-bubble">
+          {{ msg.content | e }}
+          {% if msg.role == 'assistant' and msg.query_type %}
+          <span class="query-badge query-badge--{{ msg.query_type }}">{{ msg.query_type }}</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+  </div>
+
+  <!-- Input bar -->
+  <div class="chat-input-bar">
+    <div class="chat-input-wrap">
+      <textarea
+        id="chat-input"
+        placeholder="Ask about your finances…"
+        rows="1"
+        onkeydown="handleKey(event)"
+      ></textarea>
+      <button class="btn-send" id="btn-send" onclick="sendMessage()">
+        <span id="send-icon">→</span>
+      </button>
+    </div>
+    <div class="chat-meta">
+      <span class="text-muted" style="font-size:0.75rem">
+        Quantitative questions (numbers) go straight to your data.
+        Qualitative questions are enhanced with financial knowledge.
+      </span>
+      <button class="btn btn--ghost btn--sm" id="btn-clear" onclick="clearHistory()">Clear history</button>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const msgContainer = document.getElementById('chat-messages');
+
+function scrollBottom() {
+  const cw = document.getElementById('chat-window');
+  cw.scrollTop = cw.scrollHeight;
+}
+
+function fillInput(btn) {
+  document.getElementById('chat-input').value = btn.textContent;
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+// Auto-grow textarea
+document.getElementById('chat-input').addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+});
+
+async function sendMessage() {
+  const input   = document.getElementById('chat-input');
+  const message = input.value.trim();
+  if (!message) return;
+
+  // Append user bubble immediately
+  appendBubble('user', message);
+  input.value = ''; input.style.height = 'auto';
+
+  // Loading indicator
+  const loadId = appendBubble('assistant', '…', true);
+
+  const res  = await fetch('/chat/send', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({message})
+  });
+  const data = await res.json();
+
+  // Replace loading with real answer
+  const loadEl = document.getElementById(loadId);
+  if (loadEl) loadEl.remove();
+
+  if (data.error) {
+    appendBubble('assistant', '⚠ ' + data.error);
+  } else {
+    appendBubble('assistant', data.answer, false, data.query_type);
+  }
+  scrollBottom();
+}
+
+let _msgId = 0;
+function appendBubble(role, text, loading=false, queryType=null) {
+  const id  = 'msg-' + (++_msgId);
+  const div = document.createElement('div');
+  div.id        = id;
+  div.className = `chat-msg chat-msg--${role}${loading ? ' chat-msg--loading' : ''}`;
+
+  const badge = queryType
+    ? `<span class="query-badge query-badge--${queryType}">${queryType}</span>`
+    : '';
+
+  div.innerHTML = `<div class="msg-bubble">${escHtml(text)}${badge}</div>`;
+  msgContainer.appendChild(div);
+
+  // Hide welcome screen once chatting
+  const welcome = document.querySelector('.chat-welcome');
+  if (welcome) welcome.style.display = 'none';
+
+  scrollBottom();
+  return id;
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+            .replace(/\n/g,'<br>');
+}
+
+async function clearHistory() {
+  if (!confirm('Clear all chat history?')) return;
+  await fetch('/chat/clear', {method:'POST'});
+  msgContainer.innerHTML = '';
+  const welcome = document.querySelector('.chat-welcome');
+  if (welcome) {
+    welcome.style.display = 'flex';
+  } else {
+    // Welcome was not rendered (history existed on load) — inject it
+    const w = document.createElement('div');
+    w.className = 'chat-welcome';
+    w.innerHTML = `<div class="chat-avatar">⬡</div>
+      <h3>Chat cleared</h3>
+      <p>Ask me anything about your finances.</p>`;
+    msgContainer.parentNode.insertBefore(w, msgContainer);
+  }
+}
+
+scrollBottom();
+</script>
+{% endblock %}

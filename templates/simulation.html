@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}Simulation{% endblock %}
+{% block page_title %}Scenario Simulator{% endblock %}
+
+{% block content %}
+<div class="sim-layout">
+
+  <!-- Controls panel -->
+  <div class="sim-controls">
+    <h3>Adjust Scenario</h3>
+    <p class="text-muted">Slide the controls to simulate financial shocks and see how your survival duration changes.</p>
+
+    <div class="slider-group">
+      <label>
+        Expense spike
+        <span class="slider-val" id="val-expense">+0%</span>
+      </label>
+      <input type="range" id="slider-expense" min="-50" max="200" value="0" step="5" class="slider" />
+      <div class="slider-hints"><span>−50%</span><span>+200%</span></div>
+    </div>
+
+    <div class="slider-group">
+      <label>
+        Income change
+        <span class="slider-val" id="val-income">0%</span>
+      </label>
+      <input type="range" id="slider-income" min="-100" max="100" value="0" step="5" class="slider" />
+      <div class="slider-hints"><span>Job loss (−100%)</span><span>Doubled (+100%)</span></div>
+    </div>
+
+    <button class="btn btn--primary btn--full" id="btn-simulate">Run Simulation →</button>
+
+    <button class="btn btn--ghost btn--full" id="btn-reset">Reset</button>
+  </div>
+
+  <!-- Results panel -->
+  <div class="sim-results">
+
+    <!-- Baseline -->
+    <div class="sim-card sim-card--baseline">
+      <div class="sim-label">Current Baseline</div>
+      <div class="sim-row">
+        <div class="sim-metric">
+          <span class="sim-num">{{ metrics.survival_months }}</span>
+          <span class="sim-unit">months survival</span>
+        </div>
+        <div class="sim-metric">
+          <span class="sim-num">{{ metrics.avg_monthly_essential_fmt }}</span>
+          <span class="sim-unit">monthly essentials</span>
+        </div>
+        <div class="sim-metric">
+          <span class="sim-num">{{ metrics.total_liquid_value_fmt }}</span>
+          <span class="sim-unit">liquid assets</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Simulation result (hidden until run) -->
+    <div class="sim-card sim-card--result" id="sim-result" style="display:none">
+      <div class="sim-label">Scenario Result</div>
+      <div class="sim-row">
+        <div class="sim-metric">
+          <span class="sim-num" id="res-survival">—</span>
+          <span class="sim-unit">months survival</span>
+        </div>
+        <div class="sim-metric">
+          <span class="sim-num" id="res-expense">—</span>
+          <span class="sim-unit">new monthly expense</span>
+        </div>
+        <div class="sim-metric">
+          <span class="sim-delta" id="res-delta">—</span>
+          <span class="sim-unit">change</span>
+        </div>
+      </div>
+      <div class="verdict-badge" id="verdict-badge"></div>
+    </div>
+
+    <!-- Comparison chart -->
+    <div class="chart-card" id="sim-chart-wrap" style="display:none">
+      <div class="chart-header"><h3>Survival Duration Comparison</h3></div>
+      <canvas id="chartSim" height="120"></canvas>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const BASE = {{ metrics | tojson }};
+let simChart = null;
+
+// ── Slider labels ─────────────────────────────────────────────────────────────
+const sliderExp = document.getElementById('slider-expense');
+const sliderInc = document.getElementById('slider-income');
+
+sliderExp.addEventListener('input', () => {
+  const v = +sliderExp.value;
+  document.getElementById('val-expense').textContent = (v >= 0 ? '+' : '') + v + '%';
+});
+sliderInc.addEventListener('input', () => {
+  const v = +sliderInc.value;
+  document.getElementById('val-income').textContent = (v >= 0 ? '+' : '') + v + '%';
+});
+
+// ── Simulate ──────────────────────────────────────────────────────────────────
+document.getElementById('btn-simulate').addEventListener('click', async () => {
+  const expDelta = +sliderExp.value;
+  const incDelta = +sliderInc.value;
+
+  const res  = await fetch('/simulate', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ expense_delta: expDelta, income_delta: incDelta })
+  });
+  const data = await res.json();
+
+  // Show result card
+  const resultCard = document.getElementById('sim-result');
+  resultCard.style.display = 'block';
+
+  document.getElementById('res-survival').textContent =
+    data.new_survival_months === 999 ? '∞' : data.new_survival_months;
+  document.getElementById('res-expense').textContent  = data.new_avg_expense_fmt;
+
+  const delta = data.survival_change;
+  const deltaEl = document.getElementById('res-delta');
+  deltaEl.textContent = (delta >= 0 ? '+' : '') + delta + ' months';
+  deltaEl.className   = 'sim-delta ' + (delta >= 0 ? 'text-green' : 'text-red');
+
+  const verdictMap = {
+    strong:   { text: '✓ Strong',   cls: 'verdict--strong'   },
+    adequate: { text: '◎ Adequate', cls: 'verdict--adequate' },
+    caution:  { text: '⚠ Caution',  cls: 'verdict--caution'  },
+    critical: { text: '✕ Critical', cls: 'verdict--critical' },
+  };
+  const v = verdictMap[data.verdict] || verdictMap.caution;
+  const vBadge = document.getElementById('verdict-badge');
+  vBadge.textContent = v.text;
+  vBadge.className   = 'verdict-badge ' + v.cls;
+
+  // Comparison chart
+  document.getElementById('sim-chart-wrap').style.display = 'block';
+  if (simChart) simChart.destroy();
+
+  const baseSurv = BASE.survival_months;
+  const newSurv  = data.new_survival_months === 999 ? baseSurv * 2 : data.new_survival_months;
+
+  simChart = new Chart(document.getElementById('chartSim'), {
+    type: 'bar',
+    data: {
+      labels: ['Baseline', 'Scenario'],
+      datasets: [{
+        data: [baseSurv, newSurv],
+        backgroundColor: [
+          'rgba(59,130,246,0.7)',
+          delta >= 0 ? 'rgba(34,197,94,0.7)' : 'rgba(239,68,68,0.7)'
+        ],
+        borderRadius: 8,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color:'#94a3b8' }, grid: { display:false } },
+        y: {
+          ticks: { color:'#94a3b8' },
+          grid: { color:'rgba(255,255,255,0.06)' },
+          title: { display:true, text:'Survival Months', color:'#94a3b8' },
+          suggestedMin: 0,
+        }
+      }
+    }
+  });
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  sliderExp.value = 0; sliderInc.value = 0;
+  document.getElementById('val-expense').textContent = '+0%';
+  document.getElementById('val-income').textContent  = '0%';
+  document.getElementById('sim-result').style.display = 'none';
+  document.getElementById('sim-chart-wrap').style.display = 'none';
+});
+</script>
+{% endblock %}

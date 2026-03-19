@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}Finance Guide{% endblock %}
+{% block page_title %}Finance Guide{% endblock %}
+
+{% block content %}
+<div class="guide-layout">
+
+  <nav class="guide-toc">
+    <div class="toc-title">On this page</div>
+    <a href="#survival"   class="toc-link">Survival Duration</a>
+    <a href="#liquidity"  class="toc-link">Liquidity Score</a>
+    <a href="#rigidity"   class="toc-link">Rigidity Score</a>
+    <a href="#volatility" class="toc-link">Expense Volatility</a>
+    <a href="#strategies" class="toc-link">Improvement Strategies</a>
+    <a href="#weights"    class="toc-link">Asset Weights</a>
+  </nav>
+
+  <article class="guide-body">
+
+    <div class="guide-hero">
+      <h1>Understanding Your Emergency Fund</h1>
+      <p>EFIS uses three core metrics to evaluate your financial resilience.
+         Here's what they mean and how to improve them.</p>
+    </div>
+
+    <!-- ── Survival Duration ────────────────────────────────────────────── -->
+    <section class="guide-section" id="survival">
+      <div class="guide-section-header">
+        <div class="guide-icon guide-icon--green">⏱</div>
+        <div>
+          <h2>Survival Duration</h2>
+          <span class="guide-target">Target: 6–12 months</span>
+        </div>
+      </div>
+
+      <p>Survival Duration tells you <strong>how many months you can sustain your essential lifestyle
+      if your income stopped today</strong>. It is the single most important emergency preparedness metric.</p>
+
+      <div class="formula-block">
+        <div class="formula">
+          Survival Duration = <span class="formula-num">Total Liquid Asset Value</span>
+          &nbsp;÷&nbsp;
+          <span class="formula-den">Avg Monthly Essential Expenses</span>
+        </div>
+      </div>
+
+      <div class="guide-grid">
+        <div class="guide-card guide-card--red">
+          <div class="guide-card-label">Below 3 months</div>
+          <p>Critical. A single unexpected event — job loss, medical emergency — could push you into debt within weeks.</p>
+        </div>
+        <div class="guide-card guide-card--amber">
+          <div class="guide-card-label">3–6 months</div>
+          <p>Below the recommended threshold. You have some buffer, but not enough for extended disruptions.</p>
+        </div>
+        <div class="guide-card guide-card--green">
+          <div class="guide-card-label">6–12 months</div>
+          <p>Good. Most financial advisors consider 6 months the minimum; 12 months is ideal for freelancers.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Liquidity Score ──────────────────────────────────────────────── -->
+    <section class="guide-section" id="liquidity">
+      <div class="guide-section-header">
+        <div class="guide-icon guide-icon--blue">◈</div>
+        <div>
+          <h2>Liquidity Score</h2>
+          <span class="guide-target">Target: 40–60%</span>
+        </div>
+      </div>
+
+      <p>Liquidity Score measures <strong>what percentage of your total wealth is actually accessible
+      in an emergency</strong>. Not all assets are equal — real estate takes months to sell; cash is instant.</p>
+
+      <div class="formula-block">
+        <div class="formula">
+          Liquidity Score = <span class="formula-num">Σ (Asset Value × Liquidity Weight)</span>
+          &nbsp;÷&nbsp;
+          <span class="formula-den">Total Asset Value</span>
+          &nbsp;× 100
+        </div>
+      </div>
+
+      <p>Each asset type has a weight reflecting how quickly and easily it converts to cash without significant loss:</p>
+
+      <div class="weight-table">
+        {% set weights = [
+          ('Cash', 100, 'Immediate access, no loss'),
+          ('Savings Account', 100, 'Same-day withdrawal'),
+          ('Gold', 85, 'Quick sale with minor transaction cost'),
+          ('Fixed Deposit', 80, 'Penalty on early withdrawal (~0.5-1%)'),
+          ('Mutual Fund', 70, '2–3 business days settlement'),
+          ('Stocks / Equity', 70, 'Market price risk on forced sale'),
+          ('Crypto', 60, 'High volatility risk'),
+          ('EPF', 40, 'Partial withdrawal allowed under restrictions'),
+          ('PPF', 30, 'Locked-in; partial withdrawal after year 7'),
+          ('Real Estate', 20, 'Months to sell; high transaction cost'),
+        ] %}
+        {% for asset, weight, note in weights %}
+        <div class="weight-row">
+          <span class="weight-name">{{ asset }}</span>
+          <div class="weight-bar-wrap">
+            <div class="weight-bar" style="width:{{ weight }}%"></div>
+          </div>
+          <span class="weight-pct">{{ weight }}%</span>
+          <span class="weight-note">{{ note }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- ── Rigidity Score ───────────────────────────────────────────────── -->
+    <section class="guide-section" id="rigidity">
+      <div class="guide-section-header">
+        <div class="guide-icon guide-icon--amber">◎</div>
+        <div>
+          <h2>Rigidity Score</h2>
+          <span class="guide-target">Lower is better</span>
+        </div>
+      </div>
+
+      <p>Rigidity Score measures <strong>how much of your spending is on non-negotiable, essential expenses</strong>.
+      A higher rigidity score means less room to cut costs during a crisis.</p>
+
+      <div class="formula-block">
+        <div class="formula">
+          Rigidity Score = <span class="formula-num">Total Essential Expenses</span>
+          &nbsp;÷&nbsp;
+          <span class="formula-den">Total All Expenses</span>
+          &nbsp;× 100
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div>
+          <h4 class="text-red">Essential (locked)</h4>
+          <ul class="guide-list">
+            <li>Rent / Mortgage</li>
+            <li>Food &amp; Groceries</li>
+            <li>Fuel / Transport</li>
+            <li>Utilities (electricity, water, gas)</li>
+            <li>Medical / Health insurance</li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="text-green">Flexible (cuttable)</h4>
+          <ul class="guide-list">
+            <li>Entertainment &amp; OTT subscriptions</li>
+            <li>Dining out</li>
+            <li>Books &amp; hobbies</li>
+            <li>Shopping &amp; clothing</li>
+            <li>Gym, travel, leisure</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Expense Volatility ────────────────────────────────────────────── -->
+    <section class="guide-section" id="volatility">
+      <div class="guide-section-header">
+        <div class="guide-icon guide-icon--purple">≈</div>
+        <div>
+          <h2>Expense Volatility</h2>
+          <span class="guide-target">Lower = more predictable</span>
+        </div>
+      </div>
+      <p>Volatility measures how <strong>consistent your monthly expenses are</strong>.
+         High volatility (>30%) means your spending swings unpredictably month to month —
+         which means your survival calculation is less reliable. Highly volatile spenders
+         should maintain a larger emergency buffer.</p>
+      <div class="formula-block">
+        <div class="formula">
+          Volatility = <span class="formula-num">Std Dev (Monthly Expense)</span>
+          &nbsp;÷&nbsp;
+          <span class="formula-den">Avg Monthly Expense</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Strategies ───────────────────────────────────────────────────── -->
+    <section class="guide-section" id="strategies">
+      <h2>Improvement Strategies</h2>
+      <div class="strategy-grid">
+        <div class="strategy-card">
+          <h4>↑ Increase Survival Duration</h4>
+          <p>Move a portion of illiquid assets (FDs, stocks) into a high-yield savings account.
+             Even a ₹1L shift can add weeks to your survival window. Alternatively, reduce your
+             average essential monthly expense by renegotiating rent or switching providers.</p>
+        </div>
+        <div class="strategy-card">
+          <h4>◈ Improve Liquidity Score</h4>
+          <p>The fastest way is to build a dedicated emergency savings account with 2–3 months
+             of expenses. Over time, shift EPF/PPF allocations to more accessible instruments.
+             Avoid locking fresh savings into real estate.</p>
+        </div>
+        <div class="strategy-card">
+          <h4>◎ Reduce Rigidity</h4>
+          <p>Review your fixed expenses quarterly. Can you negotiate rent? Switch to a cheaper
+             phone plan? Combine car trips to reduce fuel? Reducing each essential cost by 5–10%
+             directly improves both your rigidity score and survival duration.</p>
+        </div>
+        <div class="strategy-card">
+          <h4>≡ Use the Simulator</h4>
+          <p>Use EFIS's Scenario Simulator to run "what-if" tests before making decisions. Simulate
+             a 30% expense spike, a 50% income cut, or full job loss — and know exactly how many
+             months your fund will last.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Liquidity weights table ───────────────────────────────────────── -->
+    <section class="guide-section" id="weights">
+      <h2>Customising Asset Weights</h2>
+      <p>EFIS uses sensible defaults, but you can override the liquidity weight for each asset type
+         in your <a href="{{ url_for('profile') }}">Profile → Liquidity Weights</a> settings.
+         For example, if your FD has a penalty-free premature withdrawal clause, you might set its
+         weight to 1.0.</p>
+    </section>
+
+  </article>
+</div>
+{% endblock %}

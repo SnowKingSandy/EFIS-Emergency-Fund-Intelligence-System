@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<!-- ── KPI Cards ────────────────────────────────────────────────────────────── -->
+<div class="kpi-grid">
+
+  <div class="kpi-card kpi-card--survival">
+    <div class="kpi-label">Survival Duration</div>
+    <div class="kpi-value" id="kpi-survival">
+      {% if metrics.survival_months == 999.0 %}∞{% else %}{{ metrics.survival_months }}{% endif %}
+    </div>
+    <div class="kpi-unit">months</div>
+    <div class="kpi-bar-wrap">
+      {% set bar_pct = [(metrics.survival_months / 12 * 100), 100] | min %}
+      <div class="kpi-bar" style="width: {{ bar_pct | round(1) }}%"></div>
+    </div>
+    <div class="kpi-hint">Target: 6–12 months</div>
+  </div>
+
+  <div class="kpi-card kpi-card--liquidity">
+    <div class="kpi-label">Liquidity Score</div>
+    <div class="kpi-value" id="kpi-liquidity">{{ metrics.liquidity_score }}</div>
+    <div class="kpi-unit">%</div>
+    <div class="kpi-bar-wrap">
+      <div class="kpi-bar" style="width: {{ metrics.liquidity_score }}%"></div>
+    </div>
+    <div class="kpi-hint">Target: 40–60 %</div>
+  </div>
+
+  <div class="kpi-card kpi-card--rigidity">
+    <div class="kpi-label">Rigidity Score</div>
+    <div class="kpi-value" id="kpi-rigidity">{{ metrics.rigidity_score }}</div>
+    <div class="kpi-unit">%</div>
+    <div class="kpi-bar-wrap">
+      <div class="kpi-bar" style="width: {{ metrics.rigidity_score }}%"></div>
+    </div>
+    <div class="kpi-hint">Lower = more flexible</div>
+  </div>
+
+  <div class="kpi-card kpi-card--expense">
+    <div class="kpi-label">Avg Monthly Expense</div>
+    <div class="kpi-value kpi-value--sm" id="kpi-expense">{{ metrics.avg_monthly_expense_fmt }}</div>
+    <div class="kpi-unit">per month</div>
+    <div class="kpi-hint">Essential: {{ metrics.avg_monthly_essential_fmt }}</div>
+  </div>
+
+</div>
+
+{% if not metrics.monthly_summary %}
+<!-- Empty state -->
+<div class="empty-state">
+  <div class="empty-icon">◎</div>
+  <h2>No data yet</h2>
+  <p>Upload your transactions and assets to see your financial health metrics.</p>
+  <a href="{{ url_for('upload') }}" class="btn btn--primary">Upload Data →</a>
+</div>
+
+{% else %}
+<!-- ── Charts ────────────────────────────────────────────────────────────────── -->
+<div class="chart-grid">
+
+  <div class="chart-card chart-card--wide">
+    <div class="chart-header">
+      <h3>Monthly Income vs Expense</h3>
+      <span class="chart-meta">{{ metrics.monthly_summary | length }} months</span>
+    </div>
+    <canvas id="chartMonthly" height="90"></canvas>
+  </div>
+
+  <div class="chart-card">
+    <div class="chart-header"><h3>Expense Categories</h3></div>
+    <canvas id="chartCategories" height="220"></canvas>
+  </div>
+
+  <div class="chart-card">
+    <div class="chart-header"><h3>Essential vs Flexible</h3></div>
+    <canvas id="chartRigidity" height="220"></canvas>
+  </div>
+
+  <div class="chart-card chart-card--wide">
+    <div class="chart-header"><h3>Asset Liquidity Breakdown</h3></div>
+    <canvas id="chartAssets" height="90"></canvas>
+  </div>
+
+</div>
+
+<!-- Asset table -->
+<div class="table-card">
+  <div class="table-header"><h3>Asset Summary</h3></div>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Asset Type</th>
+          <th>Total Value</th>
+          <th>Liquidity Weight</th>
+          <th>Liquid Value</th>
+          <th>Locked Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in metrics.asset_breakdown %}
+        <tr>
+          <td><span class="asset-tag">{{ a.asset_type }}</span></td>
+          <td class="num">{{ a.value_fmt }}</td>
+          <td>
+            <div class="pct-bar-wrap">
+              <div class="pct-bar" style="width:{{ a.weight }}%"></div>
+              <span>{{ a.weight | int }}%</span>
+            </div>
+          </td>
+          <td class="num text-green">{{ a.liquid_fmt }}</td>
+          <td class="num text-muted">{{ a.illiquid_value | round(0) | int | string | replace("-", "−") }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const METRICS = {{ metrics | tojson }};
+
+// ── Palette ──────────────────────────────────────────────────────────────────
+const C = {
+  green:   '#22c55e', greenA: 'rgba(34,197,94,0.15)',
+  red:     '#ef4444', redA:   'rgba(239,68,68,0.15)',
+  blue:    '#3b82f6', blueA:  'rgba(59,130,246,0.15)',
+  amber:   '#f59e0b',
+  purple:  '#a855f7',
+  teal:    '#14b8a6',
+  rose:    '#f43f5e',
+  slate:   '#64748b',
+  grid:    'rgba(255,255,255,0.06)',
+  text:    '#94a3b8',
+};
+
+const baseOpts = {
+  responsive: true,
+  plugins: { legend: { labels: { color: C.text, font: { family: 'DM Sans' } } } },
+  scales: {
+    x: { ticks: { color: C.text }, grid: { color: C.grid } },
+    y: { ticks: { color: C.text }, grid: { color: C.grid } },
+  }
+};
+
+// ── Monthly Income vs Expense ─────────────────────────────────────────────────
+if (METRICS.monthly_summary && METRICS.monthly_summary.length) {
+  const ms = METRICS.monthly_summary;
+  new Chart(document.getElementById('chartMonthly'), {
+    type: 'line',
+    data: {
+      labels: ms.map(r => r.month),
+      datasets: [
+        {
+          label: 'Income', data: ms.map(r => r.income),
+          borderColor: C.green, backgroundColor: C.greenA,
+          tension: 0.4, fill: true, pointRadius: 3,
+        },
+        {
+          label: 'Expense', data: ms.map(r => r.expense),
+          borderColor: C.red, backgroundColor: C.redA,
+          tension: 0.4, fill: true, pointRadius: 3,
+        },
+        {
+          label: 'Essential', data: ms.map(r => r.essential),
+          borderColor: C.amber, borderDash: [4, 4],
+          tension: 0.4, fill: false, pointRadius: 2,
+        },
+      ]
+    },
+    options: { ...baseOpts, interaction: { mode: 'index', intersect: false } }
+  });
+}
+
+// ── Category donut ────────────────────────────────────────────────────────────
+if (METRICS.category_breakdown && METRICS.category_breakdown.length) {
+  const cats = METRICS.category_breakdown;
+  const palette = [C.red, C.blue, C.green, C.amber, C.purple, C.teal, C.rose, C.slate];
+  new Chart(document.getElementById('chartCategories'), {
+    type: 'doughnut',
+    data: {
+      labels: cats.map(c => c.category),
+      datasets: [{
+        data: cats.map(c => c.amount),
+        backgroundColor: cats.map((_, i) => palette[i % palette.length]),
+        borderWidth: 0,
+        hoverOffset: 8,
+      }]
+    },
+    options: {
+      responsive: true,
+      cutout: '62%',
+      plugins: {
+        legend: { position: 'right', labels: { color: C.text, font: { family: 'DM Sans' }, boxWidth: 12 } },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${ctx.label}: ${ctx.parsed.toLocaleString('en-IN', {style:'currency',currency:'INR',maximumFractionDigits:0})} (${cats[ctx.dataIndex].pct}%)`
+          }
+        }
+      }
+    }
+  });
+}
+
+// ── Rigidity bar ─────────────────────────────────────────────────────────────
+if (METRICS.total_essential !== undefined) {
+  new Chart(document.getElementById('chartRigidity'), {
+    type: 'bar',
+    data: {
+      labels: ['Essential', 'Flexible'],
+      datasets: [{
+        data: [METRICS.total_essential, METRICS.total_flexible],
+        backgroundColor: [C.red, C.blue],
+        borderRadius: 6,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      ...baseOpts,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: C.text }, grid: { display: false } },
+        y: { ticks: { color: C.text }, grid: { color: C.grid } },
+      }
+    }
+  });
+}
+
+// ── Asset stacked bar ─────────────────────────────────────────────────────────
+if (METRICS.asset_breakdown && METRICS.asset_breakdown.length) {
+  const ab = METRICS.asset_breakdown;
+  new Chart(document.getElementById('chartAssets'), {
+    type: 'bar',
+    data: {
+      labels: ab.map(a => a.asset_type),
+      datasets: [
+        {
+          label: 'Liquid',
+          data: ab.map(a => a.liquid_value),
+          backgroundColor: C.green,
+          borderRadius: { topLeft: 4, topRight: 4 },
+          borderSkipped: false,
+        },
+        {
+          label: 'Locked',
+          data: ab.map(a => a.illiquid_value),
+          backgroundColor: 'rgba(239,68,68,0.5)',
+          borderRadius: 0,
+          borderSkipped: false,
+        }
+      ]
+    },
+    options: {
+      ...baseOpts,
+      scales: {
+        x: { stacked: true, ticks: { color: C.text }, grid: { display: false } },
+        y: { stacked: true, ticks: { color: C.text }, grid: { color: C.grid } },
+      }
+    }
+  });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Profile{% endblock %}
+{% block page_title %}Profile{% endblock %}
+
+{% block content %}
+<div class="profile-layout">
+
+  <!-- Account card -->
+  <div class="profile-card">
+    <div class="profile-avatar">{{ user.username[0].upper() }}</div>
+    <h2>{{ user.username }}</h2>
+    <p class="text-muted">{{ user.email }}</p>
+    <p class="text-muted" style="font-size:0.8rem">
+      Member since {{ user.created_at.strftime('%B %Y') if user.created_at else '—' }}
+    </p>
+
+    <div class="profile-stats">
+      <div class="stat-box">
+        <span class="stat-num">{{ stats.txn_count }}</span>
+        <span class="stat-label">Transactions</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-num">{{ stats.asset_count }}</span>
+        <span class="stat-label">Assets</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-num">{{ stats.chat_count }}</span>
+        <span class="stat-label">AI Queries</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Liquidity weights editor -->
+  <div class="profile-section">
+    <h3>Custom Liquidity Weights</h3>
+    <p class="text-muted">
+      Adjust how accessible each asset type is for <em>your</em> situation.
+      1.0 = fully liquid, 0.0 = completely locked.
+    </p>
+
+    <div class="weights-editor" id="weights-editor">
+      {% set lw = user.liquidity_weights %}
+      {% for asset, default_w in [
+        ('cash', 1.0), ('savings', 1.0), ('fd', 0.8), ('mutual_fund', 0.7),
+        ('stock', 0.7), ('gold', 0.85), ('epf', 0.4), ('ppf', 0.3),
+        ('crypto', 0.6), ('real_estate', 0.2)
+      ] %}
+      <div class="weight-editor-row">
+        <label class="weight-label">{{ asset.replace('_', ' ').title() }}</label>
+        <input
+          type="range"
+          class="slider"
+          data-key="{{ asset }}"
+          min="0" max="1" step="0.05"
+          value="{{ lw.get(asset, default_w) }}"
+          oninput="updateWeightLabel(this)"
+        />
+        <span class="weight-editor-val" id="wval-{{ asset }}">
+          {{ "{:.0%}".format(lw.get(asset, default_w)) }}
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div id="weights-msg" style="height:1.5rem"></div>
+    <button class="btn btn--primary" onclick="saveWeights()">Save Weights →</button>
+    <button class="btn btn--ghost" onclick="resetWeights()">Reset to defaults</button>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const DEFAULTS = {
+  cash:1.0, savings:1.0, fd:0.8, mutual_fund:0.7, stock:0.7,
+  gold:0.85, epf:0.4, ppf:0.3, crypto:0.6, real_estate:0.2
+};
+
+function updateWeightLabel(input) {
+  const pct = Math.round(+input.value * 100);
+  document.getElementById('wval-' + input.dataset.key).textContent = pct + '%';
+}
+
+function collectWeights() {
+  const weights = {};
+  document.querySelectorAll('#weights-editor input[type=range]').forEach(inp => {
+    weights[inp.dataset.key] = +inp.value;
+  });
+  return weights;
+}
+
+async function saveWeights() {
+  const weights = collectWeights();
+  const res = await fetch('/profile/weights', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({weights})
+  });
+  const data = await res.json();
+  const msg = document.getElementById('weights-msg');
+  msg.textContent = data.saved ? '✓ Saved successfully' : '✗ Save failed';
+  msg.className   = data.saved ? 'text-green' : 'text-red';
+  setTimeout(() => msg.textContent = '', 3000);
+}
+
+function resetWeights() {
+  document.querySelectorAll('#weights-editor input[type=range]').forEach(inp => {
+    const def = DEFAULTS[inp.dataset.key];
+    if (def !== undefined) {
+      inp.value = def;
+      updateWeightLabel(inp);
+    }
+  });
+}
+</script>
+{% endblock %}

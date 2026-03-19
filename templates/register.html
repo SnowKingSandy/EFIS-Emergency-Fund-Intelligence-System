@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Create Account{% endblock %}
+
+{% block auth_content %}
+<div class="auth-screen">
+  <div class="auth-panel">
+    <div class="auth-brand">
+      <span class="brand-icon-lg">⬡</span>
+      <h1>EFIS</h1>
+      <p>Create your account</p>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in messages %}
+        <div class="alert alert--{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <form class="auth-form" method="POST" action="{{ url_for('register') }}">
+      <div class="form-field">
+        <label>Username</label>
+        <input type="text" name="username" placeholder="your_username" required />
+      </div>
+      <div class="form-field">
+        <label>Email</label>
+        <input type="email" name="email" placeholder="you@example.com" required />
+      </div>
+      <div class="form-field">
+        <label>Password</label>
+        <input type="password" name="password" placeholder="min. 8 characters" required minlength="8" />
+      </div>
+      <button type="submit" class="btn btn--primary btn--full">Create Account →</button>
+    </form>
+
+    <p class="auth-switch">Already have an account? <a href="{{ url_for('login') }}">Sign in</a></p>
+  </div>
+
+  <div class="auth-hero">
+    <div class="auth-hero-content">
+      <div class="hero-stat"><span class="hero-stat-num">3×</span><span>metrics tracked</span></div>
+      <div class="hero-stat"><span class="hero-stat-num">AI</span><span>powered advisor</span></div>
+      <div class="hero-stat"><span class="hero-stat-num">∞</span><span>scenarios to simulate</span></div>
+      <p class="hero-tagline">Know exactly how long your money lasts.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
