@@ -119,7 +119,7 @@ def login():
 
         session["user_id"]  = str(user["_id"])
         session["username"] = user["username"]
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("guide")) # Directs user to guide page
 
     return render_template("login.html")
 
@@ -146,7 +146,7 @@ def register():
         session["user_id"]  = str(result.inserted_id)
         session["username"] = username
         flash("Account created! Welcome to EFIS.", "success")
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("guide")) # Directs user to guide page
 
     return render_template("register.html")
 
@@ -162,11 +162,20 @@ def logout():
 @app.route("/dashboard")
 @login_required
 def dashboard():
+    uid = ObjectId(session["user_id"])
+
+    txn_count = get_collection("transactions").count_documents({"user_id": uid})
+    asset_count = get_collection("assets").count_documents({"user_id": uid})
+
+    # Dashboard cannot be accessed if user has not uploaded transactions or assets
+    if txn_count == 0 or asset_count == 0:
+        flash("Please upload your financial data first.", "warning")
+        return redirect(url_for("upload"))
+
     metrics = _get_user_metrics()
     return render_template("dashboard.html",
                            metrics=metrics,
                            username=session.get("username", ""))
-
 
 @app.route("/api/metrics")
 @login_required
@@ -351,11 +360,20 @@ def add_asset():
 @app.route("/simulation")
 @login_required
 def simulation():
+    uid = ObjectId(session["user_id"])
+
+    txn_count = get_collection("transactions").count_documents({"user_id": uid})
+    asset_count = get_collection("assets").count_documents({"user_id": uid})
+
+    # Simulation cannot be accessed without uploading transactions / assets
+    if txn_count == 0 or asset_count == 0:
+        flash("Upload data before running simulation.", "warning")
+        return redirect(url_for("upload"))
+
     metrics = _get_user_metrics()
     return render_template("simulation.html",
                            metrics=metrics,
                            username=session.get("username", ""))
-
 
 @app.route("/simulate", methods=["POST"])
 @login_required
@@ -374,10 +392,21 @@ def run_simulation():
 @app.route("/chat")
 @login_required
 def chat():
-    uid     = ObjectId(session["user_id"])
+    uid = ObjectId(session["user_id"])
+
+    txn_count = get_collection("transactions").count_documents({"user_id": uid})
+    asset_count = get_collection("assets").count_documents({"user_id": uid})
+
+    # Blocking chat if data is not uploaded
+
+    if txn_count == 0 or asset_count == 0:
+        flash("Upload data before using AI Advisor.", "warning")
+        return redirect(url_for("upload"))
+
     history = list(get_collection("chats").find(
         {"user_id": uid}, sort=[("timestamp", 1)]
     ))
+
     for msg in history:
         msg["_id"] = str(msg["_id"])
         msg["user_id"] = str(msg["user_id"])
@@ -385,7 +414,6 @@ def chat():
     return render_template("chat.html",
                            history=history,
                            username=session.get("username", ""))
-
 
 @app.route("/chat/send", methods=["POST"])
 @login_required
