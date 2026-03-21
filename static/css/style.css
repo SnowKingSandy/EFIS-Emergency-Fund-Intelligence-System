@@ -276,6 +276,7 @@ a:hover { text-decoration: underline; }
   border-radius: var(--radius-lg);
   overflow: hidden;
   margin-bottom: 24px;
+  margin-top: 12px;
 }
 .table-header {
   padding: 14px 18px;
@@ -390,8 +391,7 @@ a:hover { text-decoration: underline; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
-  gap: 12px;
+  margin-bottom: 16px;
 }
 .search-input {
   background: var(--bg-raised);
@@ -1068,14 +1068,14 @@ a:hover { text-decoration: underline; }
 /* Dropdown */
 .filter-dropdown {
   position: absolute;
-  top: 36px;
+  top: 110%;
   left: 0;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 16px;
   width: 260px;
-  z-index: 100;
+  z-index: 1000;
   box-shadow: var(--shadow-lg);
 }
 
@@ -1114,9 +1114,13 @@ a:hover { text-decoration: underline; }
 
 /* Chips */
 .filter-chips {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+    margin-bottom: 0;
+    overflow-x: auto;
+    max-width: 400px;
 }
 
 .filter-chip {
@@ -1188,4 +1192,34 @@ a:hover { text-decoration: underline; }
   margin-top: 6px;
   margin-left: 8px;   /* 👈 pushes it inward */
   font-size: 13px;
+}
+
+/* selection mode */
+.hidden {
+  display: none;
+}
+
+.btn--danger {
+  background: rgba(248,81,73,0.1);
+  color: var(--red);
+  border: 1px solid rgba(248,81,73,0.3);
+}
+
+.btn--danger:hover {
+  background: var(--red);
+  color: #fff;
+}
+
+.left-actions,
+.right-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.filter-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
 }

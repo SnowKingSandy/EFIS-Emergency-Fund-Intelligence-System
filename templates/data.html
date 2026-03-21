@@ -12,17 +12,18 @@
   </button>
 </div>
 
-<!-- ── Transactions ───────────────────────────────────────── -->
+<!-- ── Transactions ───────────────────────── -->
 <div class="tab-panel active" id="tab-txn">
 
   <div class="table-toolbar">
 
-    <!-- FILTER -->
+  <!-- LEFT -->
+  <div class="left-actions">
+
+  <div class="filter-wrapper">
+
     <div class="filter-bar">
-      <button class="btn btn--ghost btn--sm" id="filter-toggle">
-          <span class="filter-icon">⚲</span>
-          Filter
-      </button>
+      <button class="btn btn--ghost btn--sm" id="filter-toggle">⚲ Filter</button>
 
       <div id="filter-dropdown" class="filter-dropdown hidden">
         <div class="filter-section">
@@ -33,40 +34,70 @@
         <div class="filter-section">
           <div class="filter-title">Date</div>
           <button onclick="applyDateFilter(30)">Last 30 days</button>
+          <button onclick="applyDateFilter(30)">Last 30 days</button>
           <button onclick="applyDateFilter(180)">Last 6 months</button>
           <button onclick="applyDateFilter(365)">Last year</button>
         </div>
       </div>
-
-      <div id="active-filters" class="filter-chips"></div>
     </div>
+
+    <!-- 🔥 CHIPS MOVED HERE -->
+    <div id="active-filters" class="filter-chips"></div>
+
+  </div>
+
+</div>
+
+  <!-- RIGHT -->
+  <div class="right-actions">
+
+    <button class="btn btn--ghost btn--sm" id="btn-select-mode">
+      Select transactions
+    </button>
+
+    <button class="btn btn--ghost btn--sm hidden" id="btn-select-all">
+      Select all
+    </button>
+
+    <button class="btn btn--danger btn--sm hidden" id="btn-delete-selected">
+      Delete
+    </button>
 
     <button class="btn btn--ghost btn--sm" id="btn-new-txn">
       + Add transaction
     </button>
   </div>
 
+</div>
+
+
+
   <div class="table-card">
     <div class="table-scroll">
       <table class="data-table" id="txn-table">
         <thead>
           <tr>
-            <th>Date</th><th>Amount</th><th>Category</th>
-            <th>Type</th><th>Description</th><th></th>
+            <th class="select-col hidden"></th>
+            <th>Date</th>
+            <th>Amount</th>
+            <th>Category</th>
+            <th>Type</th>
+            <th>Description</th>
           </tr>
         </thead>
         <tbody>
           {% for t in transactions %}
           <tr data-id="{{ t._id }}">
+            <td class="select-col hidden">
+              <input type="checkbox" class="row-checkbox">
+            </td>
             <td>{{ t.date }}</td>
             <td class="num">₹{{ "{:,.0f}".format(t.amount) }}</td>
-            <td><span class="cat-pill cat-pill--{{ t.type }}">{{ t.category }}</span></td>
+            <td class="category-cell">
+              <span class="cat-pill cat-pill--{{ t.type }}">{{ t.category }}</span>
+            </td>
             <td><span class="type-badge type-badge--{{ t.type }}">{{ t.type }}</span></td>
             <td class="text-muted">{{ t.description or '—' }}</td>
-            <td>
-              <button class="btn-icon btn-icon--del"
-                      onclick="deleteRecord('{{ t._id }}','transactions',this)">✕</button>
-            </td>
           </tr>
           {% endfor %}
         </tbody>
@@ -75,7 +106,7 @@
   </div>
 </div>
 
-<!-- ── Assets ───────────────────────────────────────── -->
+<!-- ── Assets ───────────────────────── -->
 <div class="tab-panel" id="tab-assets">
 
   <div class="table-toolbar">
@@ -97,7 +128,7 @@
             <td class="text-muted">{{ a.label or '—' }}</td>
             <td>
               <button class="btn-icon btn-icon--del"
-                      onclick="deleteRecord('{{ a._id }}','assets',this)">✕</button>
+                onclick="deleteRecord('{{ a._id }}','assets',this)">✕</button>
             </td>
           </tr>
           {% endfor %}
@@ -106,36 +137,21 @@
     </div>
   </div>
 </div>
-
 {% endblock %}
 
 {% block scripts %}
 <script>
-// ── Tabs ─────────────────────────────────
+
+// ── Tabs ─────────────────────────────
 document.querySelectorAll('.tab').forEach(btn => {
-  btn.addEventListener('click', () => {
+  btn.onclick = () => {
     document.querySelectorAll('.tab,.tab-panel').forEach(el => el.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById(btn.dataset.target).classList.add('active');
-  });
+  };
 });
 
-// ── Delete ───────────────────────────────
-async function deleteRecord(id, coll, btn) {
-  if (!confirm('Delete this record?')) return;
-
-  const res = await fetch('/data/delete', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({id, collection: coll})
-  });
-
-  const d = await res.json();
-  if (d.deleted) btn.closest('tr').remove();
-}
-
-// ── FILTER SYSTEM (CLEAN VERSION) ─────────────────────────────
-
+// ── FILTER ───────────────────────────
 const dropdown = document.getElementById('filter-dropdown');
 const toggleBtn = document.getElementById('filter-toggle');
 const chipsContainer = document.getElementById('active-filters');
@@ -143,17 +159,14 @@ const chipsContainer = document.getElementById('active-filters');
 let selectedCategories = new Set();
 let selectedDate = null;
 
-// toggle dropdown
-toggleBtn.onclick = () => {
-  dropdown.classList.toggle('hidden');
-};
+toggleBtn.onclick = () => dropdown.classList.toggle('hidden');
 
-// init categories
+// ✅ FIXED CATEGORY EXTRACTION
 function initCategoryFilter() {
   const cats = new Set();
 
   document.querySelectorAll('#txn-table tbody tr').forEach(tr => {
-    const cat = tr.children[2].innerText.trim();
+    const cat = tr.children[3].innerText.trim();
     cats.add(cat);
   });
 
@@ -165,11 +178,10 @@ function initCategoryFilter() {
     btn.innerText = cat;
 
     btn.onclick = () => {
-      if (selectedCategories.has(cat)) {
-        selectedCategories.delete(cat);
-      } else {
-        selectedCategories.add(cat);
-      }
+      selectedCategories.has(cat)
+        ? selectedCategories.delete(cat)
+        : selectedCategories.add(cat);
+
       updateFilters();
     };
 
@@ -185,19 +197,15 @@ function applyDateFilter(days) {
 function updateFilters() {
   document.querySelectorAll('#txn-table tbody tr').forEach(tr => {
 
-    const cat = tr.children[2].innerText.trim();
-    const dateText = tr.children[0].innerText;
+    const cat = tr.querySelector('.category-cell').innerText.trim();
+    const dateText = tr.querySelector('td:nth-child(2)').innerText;
     const rowDate = new Date(dateText);
     const now = new Date();
 
     let show = true;
 
-    // category filter
-    if (selectedCategories.size > 0 && !selectedCategories.has(cat)) {
-      show = false;
-    }
+    if (selectedCategories.size && !selectedCategories.has(cat)) show = false;
 
-    // date filter
     if (selectedDate) {
       const diff = (now - rowDate) / (1000 * 60 * 60 * 24);
       if (diff > selectedDate) show = false;
@@ -209,27 +217,18 @@ function updateFilters() {
   renderChips();
 }
 
-// chips UI
 function renderChips() {
   chipsContainer.innerHTML = '';
 
   selectedCategories.forEach(cat => {
-    const chip = document.createElement('div');
-    chip.className = 'filter-chip';
-    chip.innerHTML = `${cat} <span onclick="removeCategory('${cat}')">✕</span>`;
-    chipsContainer.appendChild(chip);
+    chipsContainer.innerHTML += `<div class="filter-chip">${cat} <span onclick="removeCategory('${cat}')">✕</span></div>`;
   });
 
   if (selectedDate) {
-    const label =
-      selectedDate == 30 ? 'Last 30 days' :
-      selectedDate == 180 ? 'Last 6 months' :
-      'Last year';
+    const label = selectedDate == 30 ? 'Last 30 days' :
+                  selectedDate == 180 ? 'Last 6 months' : 'Last year';
 
-    const chip = document.createElement('div');
-    chip.className = 'filter-chip';
-    chip.innerHTML = `${label} <span onclick="removeDate()">✕</span>`;
-    chipsContainer.appendChild(chip);
+    chipsContainer.innerHTML += `<div class="filter-chip">${label} <span onclick="removeDate()">✕</span></div>`;
   }
 }
 
@@ -243,8 +242,78 @@ function removeDate() {
   updateFilters();
 }
 
-// init
 initCategoryFilter();
 
+// ── SELECTION ─────────────────────────
+let selectionMode = false;
+
+const btnSelect = document.getElementById('btn-select-mode');
+const btnSelectAll = document.getElementById('btn-select-all');
+const btnDelete = document.getElementById('btn-delete-selected');
+
+btnSelect.onclick = () => {
+  selectionMode = !selectionMode;
+
+  document.querySelectorAll('.select-col').forEach(el => {
+    el.classList.toggle('hidden', !selectionMode);
+  });
+
+  btnSelectAll.classList.toggle('hidden', !selectionMode);
+  btnDelete.classList.toggle('hidden', !selectionMode);
+
+  btnSelect.textContent = selectionMode ? 'Cancel' : 'Select transactions';
+
+  // 🔥 RESET when exiting
+  if (!selectionMode) {
+    document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = false);
+  }
+
+  updateDeleteButton(); // 🔥 IMPORTANT
+};
+
+function getSelectedIds() {
+  return [...document.querySelectorAll('.row-checkbox:checked')]
+    .map(cb => cb.closest('tr').dataset.id);
+}
+function updateDeleteButton() {
+  const count = getSelectedIds().length;
+  btnDelete.textContent = count > 0 ? `Delete (${count})` : 'Delete';
+}
+btnDelete.onclick = async () => {
+  const ids = getSelectedIds();
+
+  if (!ids.length) return alert("Select at least one");
+
+  if (!confirm(`Delete ${ids.length} transactions?`)) return;
+
+  for (let id of ids) {
+    await fetch('/data/delete', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ id, collection: 'transactions' })
+    });
+
+    document.querySelector(`tr[data-id="${id}"]`)?.remove();
+  }
+  updateDeleteButton();
+};
+document.querySelectorAll('.row-checkbox').forEach(cb => {
+  cb.addEventListener('change', updateDeleteButton);
+});
+btnSelectAll.onclick = () => {
+  const checkboxes = document.querySelectorAll('.row-checkbox');
+  const allChecked = [...checkboxes].every(cb => cb.checked);
+
+  checkboxes.forEach(cb => cb.checked = !allChecked);
+
+  btnSelectAll.textContent = allChecked ? 'Select all' : 'Unselect all';
+
+  updateDeleteButton(); // 🔥 IMPORTANT
+};
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.filter-wrapper')) {
+    dropdown.classList.add('hidden');
+  }
+});
 </script>
 {% endblock %}
