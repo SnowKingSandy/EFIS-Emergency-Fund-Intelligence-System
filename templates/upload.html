@@ -45,6 +45,7 @@
         <tbody id="preview-tbody"></tbody>
       </table>
     </div>
+    <div class="text-muted" id="preview-note" style="margin-top:8px;"></div>
   </div>
 
 </div>
@@ -122,18 +123,35 @@ async function handleFile(file, dataType, cols) {
 }
 
 function renderPreview(records, cols, dataType) {
+  currentType = dataType; // 🔥 ensure state is always synced
+
   document.getElementById('preview-panel').style.display = 'flex';
   document.getElementById('preview-panel').style.flexDirection = 'column';
-  document.getElementById('preview-title').textContent =
-    dataType === 'transactions' ? 'Transaction Preview' : 'Asset Preview';
-  document.getElementById('preview-count').textContent = `${records.length} rows`;
 
-  // Header
+  document.getElementById('preview-title').textContent =
+    currentType === 'transactions' ? 'Transaction Preview' : 'Asset Preview';
+
   const thead = document.getElementById('preview-thead');
   thead.innerHTML = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '<th></th></tr>';
 
-  // Body
-  renderRows(records, cols);
+  if (currentType === 'transactions') {
+    const limited = records.slice(0, 10);
+    renderRows(limited, cols);
+
+    document.getElementById('preview-count').textContent =
+      `Showing ${limited.length} of ${records.length} rows`;
+
+    document.getElementById('preview-note').textContent =
+      `Preview limited to first 10 rows`;
+
+  } else {
+    renderRows(records, cols);
+
+    document.getElementById('preview-count').textContent =
+      `${records.length} rows`;
+
+    document.getElementById('preview-note').textContent = '';
+  }
 }
 
 function renderRows(records, cols) {
@@ -142,10 +160,14 @@ function renderRows(records, cols) {
   records.forEach((row, i) => {
     const tr = document.createElement('tr');
     tr.innerHTML = cols.map(c => {
-      const val = row[c] !== undefined ? row[c] : '';
-      return `<td><input class="cell-input" data-row="${i}" data-col="${c}" value="${val}" /></td>`;
-    }).join('') +
-    `<td><button class="btn-icon btn-icon--del" onclick="deleteRow(${i})">✕</button></td>`;
+  const val = row[c] !== undefined ? row[c] : '';
+  return `<td><input class="cell-input" data-row="${i}" data-col="${c}" value="${val}" /></td>`;
+}).join('') +
+
+(currentType === 'transactions'
+  ? `<td></td>`  // ❌ no delete button
+  : `<td><button class="btn-icon btn-icon--del" onclick="deleteRow(${i})">✕</button></td>`
+);
     tbody.appendChild(tr);
   });
 
@@ -177,35 +199,59 @@ document.getElementById('btn-add-row').addEventListener('click', () => {
 
 document.getElementById('btn-save').addEventListener('click', async () => {
   const btn = document.getElementById('btn-save');
-  btn.disabled = true; btn.textContent = 'Saving…';
 
-  const res  = await fetch('/upload/save', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: currentType, records: currentRecords })
-  });
-  const data = await res.json();
-  btn.disabled = false; btn.textContent = 'Save to database →';
+  btn.disabled = true;
+  btn.innerHTML = 'Saving <span class="spinner"></span>';
 
-  if (data.saved !== undefined) {
-    showToast(`✓ Saved ${data.saved} records`, 'success');
-    document.getElementById('preview-panel').style.display = 'none';
-    currentRecords = [];
-    // Reset file inputs so the same file can be re-selected
-    document.getElementById('file-txn').value    = '';
-    document.getElementById('file-assets').value = '';
-  } else {
-    showError(data.error || 'Save failed');
+  try {
+    const res  = await fetch('/upload/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: currentType, records: currentRecords })
+    });
+
+    const data = await res.json();
+
+    if (data.saved !== undefined) {
+      showToast(`Saved ${data.saved} records successfully`, 'success');
+
+      document.getElementById('preview-panel').style.display = 'none';
+      // Keep preview but limit to first 10 rows
+        const cols = currentType === 'transactions' ? txnCols : assetCols;
+
+        const limited = currentRecords.slice(0, 10);
+        renderRows(limited, cols);
+
+        // Update count UI
+        const total = currentRecords.length;
+        document.getElementById('preview-count').textContent =
+        `Showing ${limited.length} of ${total} rows`;
+
+      document.getElementById('file-txn').value = '';
+      document.getElementById('file-assets').value = '';
+
+    } else {
+      showToast(data.error || 'Save failed', 'error');
+    }
+
+  } catch (err) {
+    showToast('Network error. Try again.', 'error');
   }
+
+  btn.disabled = false;
+  btn.innerHTML = 'Save to database →';
 });
 
 function showError(msg) { alert('Error: ' + msg); }
 function showLoading(on) { /* could add spinner */ }
 function showToast(msg, type) {
   const t = document.createElement('div');
-  t.className = `toast toast--${type}`; t.textContent = msg;
-  document.querySelector('.topbar-right').appendChild(t);
-  setTimeout(() => t.remove(), 3500);
+  t.className = `toast toast--${type}`;
+  t.textContent = msg;
+
+  document.body.appendChild(t); // 🔥 KEY CHANGE
+
+  setTimeout(() => t.remove(), 3000);
 }
 
 setupZone('file-txn',    'zone-txn',    'transactions', txnCols);

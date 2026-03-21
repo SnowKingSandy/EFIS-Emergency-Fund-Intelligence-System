@@ -4,16 +4,46 @@
 
 {% block content %}
 <div class="tabs" id="data-tabs">
-  <button class="tab active" data-target="tab-txn">Transactions <span class="badge">{{ transactions | length }}</span></button>
-  <button class="tab" data-target="tab-assets">Assets <span class="badge">{{ assets | length }}</span></button>
+  <button class="tab active" data-target="tab-txn">
+    Transactions <span class="badge">{{ transactions | length }}</span>
+  </button>
+  <button class="tab" data-target="tab-assets">
+    Assets <span class="badge">{{ assets | length }}</span>
+  </button>
 </div>
 
-<!-- ── Transactions tab ──────────────────────────────────────────────────── -->
+<!-- ── Transactions ───────────────────────────────────────── -->
 <div class="tab-panel active" id="tab-txn">
 
   <div class="table-toolbar">
-    <input type="text" class="search-input" id="txn-search" placeholder="Filter by category, date…" />
-    <button class="btn btn--ghost btn--sm" id="btn-new-txn">+ Add transaction</button>
+
+    <!-- FILTER -->
+    <div class="filter-bar">
+      <button class="btn btn--ghost btn--sm" id="filter-toggle">
+          <span class="filter-icon">⚲</span>
+          Filter
+      </button>
+
+      <div id="filter-dropdown" class="filter-dropdown hidden">
+        <div class="filter-section">
+          <div class="filter-title">Category</div>
+          <div id="category-options"></div>
+        </div>
+
+        <div class="filter-section">
+          <div class="filter-title">Date</div>
+          <button onclick="applyDateFilter(30)">Last 30 days</button>
+          <button onclick="applyDateFilter(180)">Last 6 months</button>
+          <button onclick="applyDateFilter(365)">Last year</button>
+        </div>
+      </div>
+
+      <div id="active-filters" class="filter-chips"></div>
+    </div>
+
+    <button class="btn btn--ghost btn--sm" id="btn-new-txn">
+      + Add transaction
+    </button>
   </div>
 
   <div class="table-card">
@@ -38,8 +68,6 @@
                       onclick="deleteRecord('{{ t._id }}','transactions',this)">✕</button>
             </td>
           </tr>
-          {% else %}
-          <tr><td colspan="6" class="empty-cell">No transactions yet. <a href="{{ url_for('upload') }}">Upload data →</a></td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -47,7 +75,7 @@
   </div>
 </div>
 
-<!-- ── Assets tab ────────────────────────────────────────────────────────── -->
+<!-- ── Assets ───────────────────────────────────────── -->
 <div class="tab-panel" id="tab-assets">
 
   <div class="table-toolbar">
@@ -72,8 +100,6 @@
                       onclick="deleteRecord('{{ a._id }}','assets',this)">✕</button>
             </td>
           </tr>
-          {% else %}
-          <tr><td colspan="4" class="empty-cell">No assets yet. <a href="{{ url_for('upload') }}">Upload data →</a></td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -81,74 +107,11 @@
   </div>
 </div>
 
-<!-- ── Add Transaction modal ─────────────────────────────────────────────── -->
-<div class="modal-overlay" id="modal-txn" style="display:none">
-  <div class="modal">
-    <h3>Add Transaction</h3>
-    <form id="form-add-txn">
-      <div class="form-row">
-        <div class="form-field"><label>Date</label>
-          <input type="date" name="date" required /></div>
-        <div class="form-field"><label>Amount (₹)</label>
-          <input type="number" name="amount" min="0" step="0.01" required /></div>
-      </div>
-      <div class="form-row">
-        <div class="form-field"><label>Category</label>
-          <input type="text" name="category" placeholder="food, rent, salary…" required /></div>
-        <div class="form-field"><label>Type</label>
-          <select name="type">
-            <option value="expense">Expense</option>
-            <option value="income">Income</option>
-          </select>
-        </div>
-      </div>
-      <div class="form-field"><label>Description (optional)</label>
-        <input type="text" name="description" /></div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn--ghost" onclick="closeModal('modal-txn')">Cancel</button>
-        <button type="submit" class="btn btn--primary">Add →</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- ── Add Asset modal ────────────────────────────────────────────────────── -->
-<div class="modal-overlay" id="modal-asset" style="display:none">
-  <div class="modal">
-    <h3>Add Asset</h3>
-    <form id="form-add-asset">
-      <div class="form-row">
-        <div class="form-field"><label>Asset Type</label>
-          <select name="asset_type">
-            <option value="cash">Cash</option>
-            <option value="savings">Savings Account</option>
-            <option value="fd">Fixed Deposit</option>
-            <option value="mutual_fund">Mutual Fund</option>
-            <option value="stock">Stocks / Equity</option>
-            <option value="gold">Gold</option>
-            <option value="epf">EPF</option>
-            <option value="ppf">PPF</option>
-            <option value="crypto">Crypto</option>
-            <option value="real_estate">Real Estate</option>
-          </select>
-        </div>
-        <div class="form-field"><label>Value (₹)</label>
-          <input type="number" name="value" min="0" step="0.01" required /></div>
-      </div>
-      <div class="form-field"><label>Label (optional)</label>
-        <input type="text" name="label" placeholder="SBI savings, HDFC FD…" /></div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn--ghost" onclick="closeModal('modal-asset')">Cancel</button>
-        <button type="submit" class="btn btn--primary">Add →</button>
-      </div>
-    </form>
-  </div>
-</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-// ── Tabs ─────────────────────────────────────────────────────────────────────
+// ── Tabs ─────────────────────────────────
 document.querySelectorAll('.tab').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.tab,.tab-panel').forEach(el => el.classList.remove('active'));
@@ -157,64 +120,131 @@ document.querySelectorAll('.tab').forEach(btn => {
   });
 });
 
-// ── Search filter ─────────────────────────────────────────────────────────────
-document.getElementById('txn-search').addEventListener('input', function() {
-  const q = this.value.toLowerCase();
-  document.querySelectorAll('#txn-table tbody tr[data-id]').forEach(tr => {
-    tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
-  });
-});
-
-// ── Delete ────────────────────────────────────────────────────────────────────
+// ── Delete ───────────────────────────────
 async function deleteRecord(id, coll, btn) {
   if (!confirm('Delete this record?')) return;
+
   const res = await fetch('/data/delete', {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
     body: JSON.stringify({id, collection: coll})
   });
+
   const d = await res.json();
-  if (d.deleted) {
-    btn.closest('tr').remove();
+  if (d.deleted) btn.closest('tr').remove();
+}
+
+// ── FILTER SYSTEM (CLEAN VERSION) ─────────────────────────────
+
+const dropdown = document.getElementById('filter-dropdown');
+const toggleBtn = document.getElementById('filter-toggle');
+const chipsContainer = document.getElementById('active-filters');
+
+let selectedCategories = new Set();
+let selectedDate = null;
+
+// toggle dropdown
+toggleBtn.onclick = () => {
+  dropdown.classList.toggle('hidden');
+};
+
+// init categories
+function initCategoryFilter() {
+  const cats = new Set();
+
+  document.querySelectorAll('#txn-table tbody tr').forEach(tr => {
+    const cat = tr.children[2].innerText.trim();
+    cats.add(cat);
+  });
+
+  const container = document.getElementById('category-options');
+  container.innerHTML = '';
+
+  cats.forEach(cat => {
+    const btn = document.createElement('button');
+    btn.innerText = cat;
+
+    btn.onclick = () => {
+      if (selectedCategories.has(cat)) {
+        selectedCategories.delete(cat);
+      } else {
+        selectedCategories.add(cat);
+      }
+      updateFilters();
+    };
+
+    container.appendChild(btn);
+  });
+}
+
+function applyDateFilter(days) {
+  selectedDate = days;
+  updateFilters();
+}
+
+function updateFilters() {
+  document.querySelectorAll('#txn-table tbody tr').forEach(tr => {
+
+    const cat = tr.children[2].innerText.trim();
+    const dateText = tr.children[0].innerText;
+    const rowDate = new Date(dateText);
+    const now = new Date();
+
+    let show = true;
+
+    // category filter
+    if (selectedCategories.size > 0 && !selectedCategories.has(cat)) {
+      show = false;
+    }
+
+    // date filter
+    if (selectedDate) {
+      const diff = (now - rowDate) / (1000 * 60 * 60 * 24);
+      if (diff > selectedDate) show = false;
+    }
+
+    tr.style.display = show ? '' : 'none';
+  });
+
+  renderChips();
+}
+
+// chips UI
+function renderChips() {
+  chipsContainer.innerHTML = '';
+
+  selectedCategories.forEach(cat => {
+    const chip = document.createElement('div');
+    chip.className = 'filter-chip';
+    chip.innerHTML = `${cat} <span onclick="removeCategory('${cat}')">✕</span>`;
+    chipsContainer.appendChild(chip);
+  });
+
+  if (selectedDate) {
+    const label =
+      selectedDate == 30 ? 'Last 30 days' :
+      selectedDate == 180 ? 'Last 6 months' :
+      'Last year';
+
+    const chip = document.createElement('div');
+    chip.className = 'filter-chip';
+    chip.innerHTML = `${label} <span onclick="removeDate()">✕</span>`;
+    chipsContainer.appendChild(chip);
   }
 }
 
-// ── Modals ────────────────────────────────────────────────────────────────────
-function closeModal(id) { document.getElementById(id).style.display = 'none'; }
-document.getElementById('btn-new-txn').onclick = () => {
-  document.getElementById('modal-txn').style.display = 'flex';
-};
-document.getElementById('btn-new-asset').onclick = () => {
-  document.getElementById('modal-asset').style.display = 'flex';
-};
-document.querySelectorAll('.modal-overlay').forEach(o =>
-  o.addEventListener('click', e => { if (e.target === o) o.style.display = 'none'; })
-);
+function removeCategory(cat) {
+  selectedCategories.delete(cat);
+  updateFilters();
+}
 
-// ── Add transaction ───────────────────────────────────────────────────────────
-document.getElementById('form-add-txn').addEventListener('submit', async e => {
-  e.preventDefault();
-  const fd = new FormData(e.target);
-  const body = Object.fromEntries(fd.entries());
-  const res = await fetch('/data/add_transaction', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify(body)
-  });
-  if (res.ok) { closeModal('modal-txn'); location.reload(); }
-});
+function removeDate() {
+  selectedDate = null;
+  updateFilters();
+}
 
-// ── Add asset ─────────────────────────────────────────────────────────────────
-document.getElementById('form-add-asset').addEventListener('submit', async e => {
-  e.preventDefault();
-  const fd = new FormData(e.target);
-  const body = Object.fromEntries(fd.entries());
-  const res = await fetch('/data/add_asset', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify(body)
-  });
-  if (res.ok) { closeModal('modal-asset'); location.reload(); }
-});
+// init
+initCategoryFilter();
+
 </script>
 {% endblock %}
