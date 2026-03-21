@@ -1,188 +1,377 @@
 {% extends "base.html" %}
-{% block title %}Simulation{% endblock %}
+{% block title %}Advanced Simulation{% endblock %}
 {% block page_title %}Scenario Simulator{% endblock %}
 
 {% block content %}
-<div class="sim-layout">
+<div class="sim-container">
 
-  <!-- Controls panel -->
-  <div class="sim-controls">
-    <h3>Adjust Scenario</h3>
-    <p class="text-muted">Slide the controls to simulate financial shocks and see how your survival duration changes.</p>
+    <!-- Top Row: Scenario Configuration -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h4><i class="fas fa-sliders-h"></i> Configure Emergency Scenario</h4>
+        </div>
+        <div class="card-body">
+            <form id="scenario-form">
+                <div class="row">
+                    <!-- Scenario Type -->
+                    <div class="col-md-4">
+                        <label class="form-label">Scenario Type</label>
+                        <select class="form-select" id="scenario-name">
+                            {% for name in scenario_presets %}
+                                <option value="{{ name }}">{{ name }}</option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted" id="scenario-desc">Select a preset or customize.</small>
+                    </div>
 
-    <div class="slider-group">
-      <label>
-        Expense spike
-        <span class="slider-val" id="val-expense">+0%</span>
-      </label>
-      <input type="range" id="slider-expense" min="-50" max="200" value="0" step="5" class="slider" />
-      <div class="slider-hints"><span>−50%</span><span>+200%</span></div>
+                    <!-- Custom Inputs (Hidden by default unless 'Custom' is selected or for overrides) -->
+                    <div class="col-md-2">
+                         <label class="form-label">Income Impact</label>
+                         <div class="input-group">
+                             <input type="number" class="form-control" id="income-factor" value="0" min="0" max="1" step="0.1">
+                             <span class="input-group-text">×</span>
+                         </div>
+                         <small class="text-muted">0 = No Income, 1 = Full</small>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label class="form-label">Duration</label>
+                        <div class="input-group">
+                            <input type="number" class="form-control" id="duration" value="6" min="1">
+                            <span class="input-group-text">Mo</span>
+                        </div>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label class="form-label">One-Time Cost</label>
+                        <div class="input-group">
+                            <span class="input-group-text">₹</span>
+                            <input type="number" class="form-control" id="one-time-cost" value="0">
+                        </div>
+                    </div>
+
+                    <div class="col-md-2 d-flex align-items-end">
+                        <button type="button" class="btn btn-primary w-100" id="btn-run-sim">
+                            <i class="fas fa-play"></i> Run Simulation
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Advanced Toggles -->
+                <div class="row mt-3">
+                    <div class="col-md-12">
+                        <details>
+                            <summary class="text-primary" style="cursor:pointer">Advanced Economic Settings</summary>
+                            <div class="row mt-2 p-3 bg-light rounded">
+                                <div class="col-md-3">
+                                    <label>Inflation Rate (%)</label>
+                                    <input type="number" class="form-control" id="inflation" value="6.0">
+                                </div>
+                                <div class="col-md-3">
+                                    <label>Savings Yield (%)</label>
+                                    <input type="number" class="form-control" id="yield" value="4.0">
+                                </div>
+                                <div class="col-md-3">
+                                    <label>Market Condition</label>
+                                    <select class="form-select" id="market-status">
+                                        <option value="Normal">Normal</option>
+                                        <option value="Recession">Recession (Stocks Crash)</option>
+                                        <option value="Boom">Boom (Stocks Rise)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+            </form>
+        </div>
     </div>
 
-    <div class="slider-group">
-      <label>
-        Income change
-        <span class="slider-val" id="val-income">0%</span>
-      </label>
-      <input type="range" id="slider-income" min="-100" max="100" value="0" step="5" class="slider" />
-      <div class="slider-hints"><span>Job loss (−100%)</span><span>Doubled (+100%)</span></div>
+    <!-- Results Section (Hidden Initially) -->
+    <div id="results-area" style="display:none;">
+
+        <!-- Key Metrics Cards -->
+        <div class="row mb-4">
+            <!-- Survival Score -->
+            <div class="col-md-3">
+                <div class="card text-center h-100 border-primary">
+                    <div class="card-body">
+                        <h6 class="text-muted">Survival Duration</h6>
+                        <h2 class="display-4 fw-bold text-primary" id="res-survival">--</h2>
+                        <span class="badge bg-secondary" id="res-verdict">--</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Probability (Monte Carlo) -->
+            <div class="col-md-3">
+                <div class="card text-center h-100">
+                    <div class="card-body">
+                        <h6 class="text-muted">Success Probability</h6>
+                        <h2 class="display-5 fw-bold" id="res-prob">--%</h2>
+                        <small class="text-muted">Chance of surviving full duration</small>
+                    </div>
+                </div>
+            </div>
+
+             <!-- Final Assets -->
+            <div class="col-md-3">
+                <div class="card text-center h-100">
+                    <div class="card-body">
+                        <h6 class="text-muted">Projected Ending Balance</h6>
+                        <h3 class="fw-bold" id="res-assets">--</h3>
+                        <small id="res-assets-label" class="text-muted">Liquid Assets remaining</small>
+                    </div>
+                </div>
+            </div>
+
+             <!-- Panic Mode -->
+            <div class="col-md-3">
+                <div class="card text-center h-100">
+                    <div class="card-body">
+                        <h6 class="text-muted">Lifestyle Deflation</h6>
+                        <h3 class="fw-bold text-warning" id="res-panic">0</h3>
+                        <small class="text-muted">Months in "Panic Mode"</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="row mb-4">
+            <div class="col-md-8">
+                <div class="card h-100">
+                    <div class="card-header">
+                        <h5>Wealth Trajectory (Monte Carlo Analysis)</h5>
+                    </div>
+                    <div class="card-body">
+                         <canvas id="chart-wealth"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                 <div class="card h-100">
+                    <div class="card-header">
+                        <h5>Forecast vs Reality</h5>
+                    </div>
+                    <div class="card-body">
+                         <canvas id="chart-cashflow"></canvas>
+                         <div class="mt-3 text-center">
+                             <small class="text-muted">Forecasting Method: <span id="res-method" class="fw-bold">--</span></small>
+                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Insights Row -->
+        <div class="alert alert-info" role="alert">
+            <i class="fas fa-info-circle"></i>
+            <strong>Simulation Insight:</strong>
+            <span id="res-insight-text">Based on your spending rigidity of <span id="res-rigidity">--</span>%, this scenario is <span id="res-difficulty">--</span>.</span>
+             <span id="res-anomaly-warn" style="display:none" class="d-block mt-1 text-danger">
+                 <i class="fas fa-exclamation-triangle"></i> Note: We detected and removed <span id="res-anomalies">0</span> one-time large expenses from your baseline to improve accuracy.
+             </span>
+        </div>
+
     </div>
 
-    <button class="btn btn--primary btn--full" id="btn-simulate">Run Simulation →</button>
-
-    <button class="btn btn--ghost btn--full" id="btn-reset">Reset</button>
-  </div>
-
-  <!-- Results panel -->
-  <div class="sim-results">
-
-    <!-- Baseline -->
-    <div class="sim-card sim-card--baseline">
-      <div class="sim-label">Current Baseline</div>
-      <div class="sim-row">
-        <div class="sim-metric">
-          <span class="sim-num">{{ metrics.survival_months }}</span>
-          <span class="sim-unit">months survival</span>
-        </div>
-        <div class="sim-metric">
-          <span class="sim-num">{{ metrics.avg_monthly_essential_fmt }}</span>
-          <span class="sim-unit">monthly essentials</span>
-        </div>
-        <div class="sim-metric">
-          <span class="sim-num">{{ metrics.total_liquid_value_fmt }}</span>
-          <span class="sim-unit">liquid assets</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Simulation result (hidden until run) -->
-    <div class="sim-card sim-card--result" id="sim-result" style="display:none">
-      <div class="sim-label">Scenario Result</div>
-      <div class="sim-row">
-        <div class="sim-metric">
-          <span class="sim-num" id="res-survival">—</span>
-          <span class="sim-unit">months survival</span>
-        </div>
-        <div class="sim-metric">
-          <span class="sim-num" id="res-expense">—</span>
-          <span class="sim-unit">new monthly expense</span>
-        </div>
-        <div class="sim-metric">
-          <span class="sim-delta" id="res-delta">—</span>
-          <span class="sim-unit">change</span>
-        </div>
-      </div>
-      <div class="verdict-badge" id="verdict-badge"></div>
-    </div>
-
-    <!-- Comparison chart -->
-    <div class="chart-card" id="sim-chart-wrap" style="display:none">
-      <div class="chart-header"><h3>Survival Duration Comparison</h3></div>
-      <canvas id="chartSim" height="120"></canvas>
-    </div>
-
-  </div>
 </div>
+
 {% endblock %}
 
 {% block scripts %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-const BASE = {{ metrics | tojson }};
-let simChart = null;
+    let wealthChart = null;
+    let cashflowChart = null;
 
-// ── Slider labels ─────────────────────────────────────────────────────────────
-const sliderExp = document.getElementById('slider-expense');
-const sliderInc = document.getElementById('slider-income');
+    // Preset Configs (Mirrored from Backend for instant UI updates)
+    const presets = {
+        "Job Loss": { income: 0.0, duration: 6, cost: 0 },
+        "Medical Emergency": { income: 1.0, duration: 1, cost: 500000 },
+        "Pay Cut": { income: 0.7, duration: 24, cost: 0 },
+        "Dependency Shock": { income: 1.0, duration: 60, cost: 50000 } // Recurring handled in backend
+    };
 
-sliderExp.addEventListener('input', () => {
-  const v = +sliderExp.value;
-  document.getElementById('val-expense').textContent = (v >= 0 ? '+' : '') + v + '%';
-});
-sliderInc.addEventListener('input', () => {
-  const v = +sliderInc.value;
-  document.getElementById('val-income').textContent = (v >= 0 ? '+' : '') + v + '%';
-});
+    // UI Logic: Update inputs when preset changes
+    document.getElementById('scenario-name').addEventListener('change', function() {
+        const val = this.value;
+        const conf = presets[val];
 
-// ── Simulate ──────────────────────────────────────────────────────────────────
-document.getElementById('btn-simulate').addEventListener('click', async () => {
-  const expDelta = +sliderExp.value;
-  const incDelta = +sliderInc.value;
-
-  const res  = await fetch('/simulate', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ expense_delta: expDelta, income_delta: incDelta })
-  });
-  const data = await res.json();
-
-  // Show result card
-  const resultCard = document.getElementById('sim-result');
-  resultCard.style.display = 'block';
-
-  document.getElementById('res-survival').textContent =
-    data.new_survival_months === 999 ? '∞' : data.new_survival_months;
-  document.getElementById('res-expense').textContent  = data.new_avg_expense_fmt;
-
-  const delta = data.survival_change;
-  const deltaEl = document.getElementById('res-delta');
-  deltaEl.textContent = (delta >= 0 ? '+' : '') + delta + ' months';
-  deltaEl.className   = 'sim-delta ' + (delta >= 0 ? 'text-green' : 'text-red');
-
-  const verdictMap = {
-    strong:   { text: '✓ Strong',   cls: 'verdict--strong'   },
-    adequate: { text: '◎ Adequate', cls: 'verdict--adequate' },
-    caution:  { text: '⚠ Caution',  cls: 'verdict--caution'  },
-    critical: { text: '✕ Critical', cls: 'verdict--critical' },
-  };
-  const v = verdictMap[data.verdict] || verdictMap.caution;
-  const vBadge = document.getElementById('verdict-badge');
-  vBadge.textContent = v.text;
-  vBadge.className   = 'verdict-badge ' + v.cls;
-
-  // Comparison chart
-  document.getElementById('sim-chart-wrap').style.display = 'block';
-  if (simChart) simChart.destroy();
-
-  const baseSurv = BASE.survival_months;
-  const newSurv  = data.new_survival_months === 999 ? baseSurv * 2 : data.new_survival_months;
-
-  simChart = new Chart(document.getElementById('chartSim'), {
-    type: 'bar',
-    data: {
-      labels: ['Baseline', 'Scenario'],
-      datasets: [{
-        data: [baseSurv, newSurv],
-        backgroundColor: [
-          'rgba(59,130,246,0.7)',
-          delta >= 0 ? 'rgba(34,197,94,0.7)' : 'rgba(239,68,68,0.7)'
-        ],
-        borderRadius: 8,
-        borderSkipped: false,
-      }]
-    },
-    options: {
-      responsive: true,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { ticks: { color:'#94a3b8' }, grid: { display:false } },
-        y: {
-          ticks: { color:'#94a3b8' },
-          grid: { color:'rgba(255,255,255,0.06)' },
-          title: { display:true, text:'Survival Months', color:'#94a3b8' },
-          suggestedMin: 0,
+        if (conf) {
+            document.getElementById('income-factor').value = conf.income;
+            document.getElementById('duration').value = conf.duration;
+            document.getElementById('one-time-cost').value = conf.cost;
+        } else {
+            // Custom: Don't change values, let user edit
         }
-      }
-    }
-  });
-});
+    });
 
-document.getElementById('btn-reset').addEventListener('click', () => {
-  sliderExp.value = 0; sliderInc.value = 0;
-  document.getElementById('val-expense').textContent = '+0%';
-  document.getElementById('val-income').textContent  = '0%';
-  document.getElementById('sim-result').style.display = 'none';
-  document.getElementById('sim-chart-wrap').style.display = 'none';
-});
+    // Run Simulation
+    document.getElementById('btn-run-sim').addEventListener('click', async () => {
+        const btn = document.getElementById('btn-run-sim');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Running...';
+
+        try {
+            const scenarioName = document.getElementById('scenario-name').value;
+            const incomeFactor = parseFloat(document.getElementById('income-factor').value);
+            const duration = parseInt(document.getElementById('duration').value);
+            const oneTimeCost = parseFloat(document.getElementById('one-time-cost').value);
+            const inflation = parseFloat(document.getElementById('inflation').value);
+            const yieldRate = parseFloat(document.getElementById('yield').value);
+            const marketStatus = document.getElementById('market-status').value;
+
+            const payload = {
+                scenario_name: scenarioName,
+                income_impact_factor: incomeFactor,
+                duration_months: duration,
+                one_time_cost_amount: oneTimeCost,
+                inflation_rate: inflation,
+                savings_rate: yieldRate,
+                market_status: marketStatus
+            };
+
+            const res = await fetch('/simulate', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+
+            const data = await res.json();
+            if(data.error) throw new Error(data.error);
+
+            renderResults(data);
+
+        } catch (e) {
+            alert("Simulation Error: " + e.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-play"></i> Run Simulation';
+        }
+    });
+
+    function renderResults(data) {
+        document.getElementById('results-area').style.display = 'block';
+
+        // 1. Text Metrics
+        const surv = data.survival_months >= 60 ? "60+" : data.survival_months.toFixed(1);
+        document.getElementById('res-survival').innerText = surv + " Mo";
+
+        const verdict = data.survival_months > 12 ? "Excellent" : (data.survival_months > 6 ? "Good" : "Critical");
+        const vBadge = document.getElementById('res-verdict');
+        vBadge.innerText = verdict;
+        vBadge.className = `badge bg-${verdict === 'Critical' ? 'danger' : (verdict === 'Good' ? 'warning' : 'success')}`;
+
+        document.getElementById('res-prob').innerText = data.mc_prob_survival.toFixed(0) + "%";
+
+        document.getElementById('res-assets').innerText = "₹" + Math.round(data.final_assets).toLocaleString();
+        document.getElementById('res-assets').className = data.final_assets > 0 ? "fw-bold text-success" : "fw-bold text-danger";
+
+        document.getElementById('res-panic').innerText = data.panic_months;
+        document.getElementById('res-method').innerText = data.forecast_method;
+        document.getElementById('res-rigidity').innerText = data.rigidity_score.toFixed(1);
+
+        // Anomaly Warning
+        if(data.anomalies_detected > 0) {
+            document.getElementById('res-anomaly-warn').style.display = 'block';
+            document.getElementById('res-anomalies').innerText = data.anomalies_detected;
+        } else {
+            document.getElementById('res-anomaly-warn').style.display = 'none';
+        }
+
+        // 2. Wealth Chart (Monte Carlo Fan Chart)
+        const ctxW = document.getElementById('chart-wealth').getContext('2d');
+        if(wealthChart) wealthChart.destroy();
+
+        const labels = Array.from({length: data.asset_timeline.length}, (_, i) => `Month ${i}`);
+
+        wealthChart = new Chart(ctxW, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Median Path',
+                        data: data.mc_p50_timeline,
+                        borderColor: 'blue',
+                        borderWidth: 2,
+                        fill: false
+                    },
+                    {
+                        label: 'Optimistic (90th %)',
+                        data: data.mc_p90_timeline,
+                        borderColor: 'green',
+                        borderWidth: 1,
+                        borderDash: [5, 5],
+                        fill: false
+                    },
+                    {
+                        label: 'Pessimistic (10th %)',
+                        data: data.mc_p10_timeline,
+                        borderColor: 'red',
+                        borderWidth: 1,
+                        borderDash: [5, 5],
+                        fill: '-1', // Fill to previous dataset (create band)
+                        backgroundColor: 'rgba(200, 200, 200, 0.2)'
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    title: { display: true, text: 'Projected Asset Depletion' },
+                    tooltip: {
+                         callbacks: {
+                            label: function(context) {
+                                let label = context.dataset.label || '';
+                                if (label) {
+                                    label += ': ';
+                                }
+                                if (context.parsed.y !== null) {
+                                    label += new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(context.parsed.y);
+                                }
+                                return label;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: false
+                    }
+                }
+            }
+        });
+
+        // 3. Cashflow Chart
+        const ctxC = document.getElementById('chart-cashflow').getContext('2d');
+        if(cashflowChart) cashflowChart.destroy();
+
+        cashflowChart = new Chart(ctxC, {
+            type: 'bar',
+            data: {
+                labels: labels.slice(0, 12), // Show first 12 months only for clarity
+                datasets: [
+                    {
+                        label: 'Net Cashflow',
+                        data: data.cashflow_timeline.slice(0, 12),
+                        backgroundColor: data.cashflow_timeline.slice(0, 12).map(v => v >= 0 ? 'rgba(75, 192, 192, 0.6)' : 'rgba(255, 99, 132, 0.6)')
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    title: { display: true, text: 'First Year Cashflow' }
+                }
+            }
+        });
+
+        // Scroll to results
+        document.getElementById('results-area').scrollIntoView({behavior: 'smooth'});
+    }
 </script>
 {% endblock %}

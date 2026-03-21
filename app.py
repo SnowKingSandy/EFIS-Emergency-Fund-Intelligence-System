@@ -39,16 +39,23 @@ from flask_cors import CORS
 from functools import wraps
 from bson import ObjectId
 import bcrypt
+import pandas as pd
 
 from database import (
     get_collection, ensure_indexes,
     make_user, make_transaction, make_asset, make_chat,
 )
-from services.math_engine import compute_metrics, simulate_scenario
+from services.math_engine import compute_metrics
 from services.ingest import (
     parse_transactions_csv, parse_assets_csv, parse_pdf_transactions
 )
 from llm import query_llm, seed_knowledge_base
+
+# Import New Simulation Services
+from services.economic_manager import EconomicContext
+from services.scenario_manager import ScenarioManager, EmergencyScenario
+from services.simulation_engine import PredictionSimulator
+from services.asset_manager import AssetManager
 
 # ── App setup ─────────────────────────────────────────────────────────────────
 
@@ -371,20 +378,119 @@ def simulation():
         return redirect(url_for("upload"))
 
     metrics = _get_user_metrics()
+    
+    # Get Scenario Presets
+    scenario_presets = ScenarioManager.get_preset_names()
+
     return render_template("simulation.html",
                            metrics=metrics,
+                           scenario_presets=scenario_presets,
                            username=session.get("username", ""))
 
 @app.route("/simulate", methods=["POST"])
 @login_required
 def run_simulation():
-    data              = request.get_json(force=True)
-    # JS sends 'expense_delta' / 'income_delta' (plain names)
-    expense_delta_pct = float(data.get("expense_delta", data.get("expense_delta_pct", 0)))
-    income_delta_pct  = float(data.get("income_delta",  data.get("income_delta_pct",  0)))
-    metrics           = _get_user_metrics()
-    result            = simulate_scenario(metrics, expense_delta_pct, income_delta_pct)
-    return jsonify(result)
+    data = request.get_json(force=True)
+    uid = ObjectId(session["user_id"])
+    
+    # 1. Fetch User Data from DB
+    txns = list(get_collection("transactions").find({"user_id": uid}))
+    assets = list(get_collection("assets").find({"user_id": uid}))
+    
+    # 2. Build DataFrames
+    if not txns:
+        return jsonify({"error": "No transactions found"}), 400
+    if not assets:
+        return jsonify({"error": "No assets found"}), 400
+
+    # Ensure transaction format for engine
+    txn_docs = []
+    for t in txns:
+        txn_docs.append({
+            "date": t.get("date"),
+            "amount": t.get("amount"),
+            "category": t.get("category"),
+            "type": t.get("type")
+        })
+    df_txns = pd.DataFrame(txn_docs)
+    
+    # Ensure asset format for engine
+    asset_docs = []
+    for a in assets:
+        asset_docs.append({
+            "asset_type": a.get("asset_type"),
+            "value": a.get("value")
+        })
+    df_assets = pd.DataFrame(asset_docs)
+    
+    # 3. Calculate Liquidity
+    user = get_collection("users").find_one({"_id": uid})
+    custom_weights = user.get("liquidity_weights") if user else None
+    
+    total_liquid_assets = AssetManager.get_total_liquid_value(df_assets, custom_weights)
+    
+    # 4. Prepare Scenario
+    scenario_name = data.get("scenario_name", "Job Loss")
+    
+    scenario_params = {}
+    if scenario_name == "Custom Scenario":
+         # Extract custom parameters from request
+         scenario_params = {
+             "income_impact_factor": float(data.get("income_impact_factor", 1.0)),
+             "duration_months": int(data.get("duration_months", 6)) if data.get("duration_months") else None,
+             "one_time_cost_month": int(data.get("one_time_cost_month", 0)),
+             "one_time_cost_amount": float(data.get("one_time_cost_amount", 0.0)),
+             "recurring_cost_per_month": float(data.get("recurring_cost_per_month", 0.0))
+         }
+    
+    scenario = ScenarioManager.create_scenario(scenario_name, **scenario_params)
+
+    # 5. Prepare Economic Context
+    # Extract economic parameters if provided in UI (optional feature)
+    econ_context = EconomicContext(
+        inflation_rate_annual=float(data.get("inflation_rate", 6.0)),
+        risk_free_yield_rate_annual=float(data.get("savings_rate", 4.0)),
+        market_status=data.get("market_status", "Normal")
+    )
+    
+    # Apply market shock if needed
+    if econ_context.market_status != "Normal":
+         # We need to re-calculate liquidity with shocked values
+         shocked_df = econ_context.apply_market_shock(df_assets)
+         total_liquid_assets = AssetManager.get_total_liquid_value(shocked_df, custom_weights)
+
+    # 6. Run Simulation
+    engine = PredictionSimulator(econ_context)
+    result = engine.run_prediction(df_txns, total_liquid_assets, scenario)
+
+    # 7. Format Response for Frontend
+    response = {
+        "survival_months": result.deterministic.survival_months,
+        "is_recovering": result.deterministic.is_recovering,
+        "final_assets": result.deterministic.final_assets,
+        "panic_months": result.deterministic.panic_months,
+        "rigidity_score": result.rigidity_score,
+        "forecast_method": result.forecast_method,
+        
+        # Charts Data
+        "asset_timeline": result.deterministic.asset_timeline,
+        "cashflow_timeline": result.deterministic.cashflow_timeline,
+        "essential_forecast": result.essential_forecast_curve,
+        
+        # Monte Carlo Data
+        "mc_prob_survival": result.monte_carlo.prob_survival * 100,
+        "mc_median_survival": result.monte_carlo.median_survival,
+        "mc_worst_case_survival": result.monte_carlo.worst_case_survival,
+        "mc_p10_timeline": result.monte_carlo.p10_asset_timeline,
+        "mc_p50_timeline": result.monte_carlo.p50_asset_timeline,
+        "mc_p90_timeline": result.monte_carlo.p90_asset_timeline,
+        
+        # Insights Data
+        "anomalies_detected": result.num_anomalies,
+        "anomaly_total_amount": result.total_anomaly_amount
+    }
+
+    return jsonify(response)
 
 
 # ── AI Chat ───────────────────────────────────────────────────────────────────
