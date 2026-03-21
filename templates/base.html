@@ -4,74 +4,54 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}EFIS{% endblock %} — Emergency Fund Intelligence System</title>
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+
   {% block head %}{% endblock %}
 </head>
+
 <body>
 
 {% if session.get('user_id') %}
-<!-- ── App Shell ──────────────────────────────────────────────────────────── -->
+
 <div class="app-shell">
 
-  <!-- Sidebar -->
-  <aside class="sidebar" id="sidebar">
-    <div class="sidebar-brand">
+  <!-- ✅ TOP NAVBAR ONLY -->
+  <nav class="top-nav">
+    <div class="nav-left">
       <span class="brand-icon">⬡</span>
-      <div>
-        <div class="brand-name">EFIS</div>
-        <div class="brand-sub">Emergency Fund Intelligence</div>
+      <span class="brand-name">EFIS</span>
+
+      <div class="nav-links">
+        <a href="{{ url_for('dashboard') }}"  class="{% if request.endpoint == 'dashboard' %}active{% endif %}">Dashboard</a>
+        <a href="{{ url_for('upload') }}"     class="{% if request.endpoint == 'upload' %}active{% endif %}">Upload</a>
+        <a href="{{ url_for('data_page') }}"  class="{% if request.endpoint == 'data_page' %}active{% endif %}">Manage Data</a>
+        <a href="{{ url_for('simulation') }}" class="{% if request.endpoint == 'simulation' %}active{% endif %}">Simulation</a>
+        <a href="{{ url_for('chat') }}"       class="{% if request.endpoint == 'chat' %}active{% endif %}">AI</a>
+        <a href="{{ url_for('guide') }}"      class="{% if request.endpoint == 'guide' %}active{% endif %}">Guide</a>
       </div>
     </div>
 
-    <nav class="sidebar-nav">
-      <a href="{{ url_for('dashboard') }}"  class="nav-link {% if request.endpoint == 'dashboard'  %}active{% endif %}">
-        <span class="nav-icon">▦</span><span>Dashboard</span>
-      </a>
-      <a href="{{ url_for('upload') }}"     class="nav-link {% if request.endpoint == 'upload'     %}active{% endif %}">
-        <span class="nav-icon">↑</span><span>Upload Data</span>
-      </a>
-      <a href="{{ url_for('data_page') }}"  class="nav-link {% if request.endpoint == 'data_page'  %}active{% endif %}">
-        <span class="nav-icon">≡</span><span>Manage Data</span>
-      </a>
-      <a href="{{ url_for('simulation') }}" class="nav-link {% if request.endpoint == 'simulation' %}active{% endif %}">
-        <span class="nav-icon">◎</span><span>Simulation</span>
-      </a>
-      <a href="{{ url_for('chat') }}"       class="nav-link {% if request.endpoint == 'chat'       %}active{% endif %}">
-        <span class="nav-icon">◈</span><span>AI Advisor</span>
-      </a>
-      <a href="{{ url_for('guide') }}"      class="nav-link {% if request.endpoint == 'guide'      %}active{% endif %}">
-        <span class="nav-icon">◇</span><span>Finance Guide</span>
-      </a>
-    </nav>
-
-    <div class="sidebar-footer">
-      <a href="{{ url_for('profile') }}" class="nav-link {% if request.endpoint == 'profile' %}active{% endif %}">
-        <span class="nav-icon">○</span><span>{{ username }}</span>
-      </a>
-      <a href="{{ url_for('logout') }}" class="nav-link nav-link--danger">
-        <span class="nav-icon">←</span><span>Sign out</span>
-      </a>
+    <div class="nav-right">
+      <div class="profile">
+        <span class="profile-icon">👤</span>
+        <span>{{ username }}</span>
+      </div>
+      <a href="{{ url_for('logout') }}" class="btn-logout">Logout</a>
     </div>
-  </aside>
+  </nav>
 
-  <!-- Main -->
+  <!-- ✅ MAIN CONTENT -->
   <main class="main-content">
-    <!-- Top bar -->
-    <header class="topbar">
-      <button class="sidebar-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')" aria-label="Toggle menu">☰</button>
-      <div class="topbar-title">{% block page_title %}{% endblock %}</div>
-      <div class="topbar-right">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% for cat, msg in messages %}
-            <div class="toast toast--{{ cat }}">{{ msg }}</div>
-          {% endfor %}
-        {% endwith %}
-      </div>
-    </header>
-
     <div class="page-body">
+      {%  with messages = get_flashed_messages(with_categories=true) %}
+        {%  for cat, msg in messages %}
+        <div class="alert alert--{{ cat }}">{{ msg }}</div>
+        {%  endfor %}
+      {% endwith %}
       {% block content %}{% endblock %}
     </div>
   </main>
@@ -79,11 +59,11 @@
 </div>
 
 {% else %}
-<!-- ── Auth Shell ──────────────────────────────────────────────────────────── -->
 {% block auth_content %}{% endblock %}
 {% endif %}
 
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 {% block scripts %}{% endblock %}
+
 </body>
 </html>
