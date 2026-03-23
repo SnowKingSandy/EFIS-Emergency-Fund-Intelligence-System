@@ -40,6 +40,7 @@ from functools import wraps
 from bson import ObjectId
 import bcrypt
 import pandas as pd
+import numpy as np
 
 from database import (
     get_collection, ensure_indexes,
@@ -464,30 +465,33 @@ def run_simulation():
     result = engine.run_prediction(df_txns, total_liquid_assets, scenario)
 
     # 7. Format Response for Frontend
+    # Numpy types (like int64, float64, bool_) are not JSON serializable by Flask's default encoder.
+    # We must explicitly convert them to Python native types.
+    
     response = {
-        "survival_months": result.deterministic.survival_months,
-        "is_recovering": result.deterministic.is_recovering,
-        "final_assets": result.deterministic.final_assets,
-        "panic_months": result.deterministic.panic_months,
-        "rigidity_score": result.rigidity_score,
-        "forecast_method": result.forecast_method,
+        "survival_months": float(result.deterministic.survival_months),
+        "is_recovering": bool(result.deterministic.is_recovering),
+        "final_assets": float(result.deterministic.final_assets),
+        "panic_months": int(result.deterministic.panic_months),
+        "rigidity_score": float(result.rigidity_score),
+        "forecast_method": str(result.forecast_method),
         
-        # Charts Data
-        "asset_timeline": result.deterministic.asset_timeline,
-        "cashflow_timeline": result.deterministic.cashflow_timeline,
-        "essential_forecast": result.essential_forecast_curve,
+        # Charts Data - Ensure lists contain Python floats, not numpy floats
+        "asset_timeline": [float(x) for x in result.deterministic.asset_timeline],
+        "cashflow_timeline": [float(x) for x in result.deterministic.cashflow_timeline],
+        "essential_forecast": [float(x) for x in result.essential_forecast_curve],
         
         # Monte Carlo Data
-        "mc_prob_survival": result.monte_carlo.prob_survival * 100,
-        "mc_median_survival": result.monte_carlo.median_survival,
-        "mc_worst_case_survival": result.monte_carlo.worst_case_survival,
-        "mc_p10_timeline": result.monte_carlo.p10_asset_timeline,
-        "mc_p50_timeline": result.monte_carlo.p50_asset_timeline,
-        "mc_p90_timeline": result.monte_carlo.p90_asset_timeline,
+        "mc_prob_survival": float(result.monte_carlo.prob_survival * 100),
+        "mc_median_survival": float(result.monte_carlo.median_survival),
+        "mc_worst_case_survival": float(result.monte_carlo.worst_case_survival),
+        "mc_p10_timeline": [float(x) for x in result.monte_carlo.p10_asset_timeline],
+        "mc_p50_timeline": [float(x) for x in result.monte_carlo.p50_asset_timeline],
+        "mc_p90_timeline": [float(x) for x in result.monte_carlo.p90_asset_timeline],
         
         # Insights Data
-        "anomalies_detected": result.num_anomalies,
-        "anomaly_total_amount": result.total_anomaly_amount
+        "anomalies_detected": int(result.num_anomalies),
+        "anomaly_total_amount": float(result.total_anomaly_amount)
     }
 
     return jsonify(response)

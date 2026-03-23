@@ -529,66 +529,270 @@ a:hover { text-decoration: underline; }
 }
 
 /* ── Simulation ────────────────────────────────────────────── */
-.sim-layout {
-  display: grid;
-  grid-template-columns: 280px 1fr;
-  gap: 20px;
-  align-items: start;
-}
-.sim-controls {
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 20px;
+/* Container */
+.sim-container {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
 }
-.sim-controls h3 { font-size: 0.95rem; font-weight: 600; }
-.slider-group { display: flex; flex-direction: column; gap: 8px; }
-.slider-group label {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-.slider-val { font-family: var(--font-mono); color: var(--accent); }
-.slider-hints {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.7rem;
-  color: var(--text-muted);
-}
-.sim-results { display: flex; flex-direction: column; gap: 14px; }
+
+/* Cards */
 .sim-card {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 18px;
+  padding: 24px;
+  transition: transform 0.2s, box-shadow 0.2s;
 }
-.sim-card--baseline { border-color: var(--border); }
-.sim-card--result   { border-color: var(--accent); background: var(--accent-dim); }
-.sim-label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
-             letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 12px; }
-.sim-row { display: flex; gap: 24px; flex-wrap: wrap; }
-.sim-metric { display: flex; flex-direction: column; gap: 2px; }
-.sim-num { font-family: var(--font-mono); font-size: 1.6rem; font-weight: 500; color: var(--text-primary); }
-.sim-unit { font-size: 0.72rem; color: var(--text-muted); }
-.sim-delta { font-family: var(--font-mono); font-size: 1.4rem; font-weight: 500; }
 
-.verdict-badge {
-  display: inline-flex;
-  margin-top: 12px;
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 0.82rem;
-  font-weight: 600;
+.sim-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
 }
-.verdict--strong   { background: var(--green-dim);  color: var(--green); }
-.verdict--adequate { background: var(--accent-dim); color: var(--accent); }
-.verdict--caution  { background: var(--amber-dim);  color: var(--amber); }
-.verdict--critical { background: var(--red-dim);    color: var(--red); }
+
+.sim-card.border-primary {
+  border-color: var(--accent);
+}
+
+/* Card Headers */
+.sim-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+
+.sim-card-header h4,
+.sim-card-header h5 {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Form Elements in Simulation */
+.sim-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 20px;
+  align-items: end;
+}
+
+.sim-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sim-input-group label {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.sim-input-wrapper {
+  display: flex;
+  align-items: center;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.sim-input-wrapper:focus-within {
+  border-color: var(--accent);
+}
+
+.sim-input-wrapper input,
+.sim-input-wrapper select {
+  flex: 1;
+  background: transparent;
+  border: none;
+  padding: 10px 12px;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  outline: none;
+  width: 100%;
+}
+
+.sim-input-addon {
+  padding: 0 12px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-family: var(--font-mono);
+  background: rgba(255,255,255,0.03);
+  border-left: 1px solid var(--border);
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+
+/* Run Button */
+.btn-sim-run {
+  background: var(--accent);
+  color: white;
+  border: none;
+  padding: 12px 24px;
+  border-radius: var(--radius);
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background 0.2s, transform 0.1s;
+  height: 42px; /* Match input height */
+}
+
+.btn-sim-run:hover {
+  background: #4a9eff;
+  transform: translateY(-1px);
+}
+
+.btn-sim-run:active {
+  transform: translateY(0);
+}
+
+/* Advanced Settings Toggle */
+.sim-advanced-toggle {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+
+.sim-advanced-summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+
+.sim-advanced-summary:hover {
+  text-decoration: underline;
+}
+
+.sim-advanced-content {
+  margin-top: 16px;
+  padding: 20px;
+  background: var(--bg-raised);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+
+/* Results Grid */
+.sim-results-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px;
+}
+
+/* Result Metric Box */
+.sim-metric-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+}
+
+.sim-metric-label {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.sim-metric-value {
+  font-size: 2.2rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.sim-metric-value.text-success { color: var(--green); }
+.sim-metric-value.text-warning { color: var(--amber); }
+.sim-metric-value.text-danger  { color: var(--red); }
+.sim-metric-value.text-primary { color: var(--accent); }
+
+.sim-metric-sub {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 6px;
+}
+
+/* Badge in Result */
+.sim-verdict-badge {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.bg-success { background: var(--green-dim); color: var(--green); border: 1px solid var(--green); }
+.bg-warning { background: var(--amber-dim); color: var(--amber); border: 1px solid var(--amber); }
+.bg-danger  { background: var(--red-dim);   color: var(--red);   border: 1px solid var(--red); }
+
+/* Charts Area */
+.sim-charts-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 20px;
+}
+
+.sim-chart-container {
+  position: relative;
+  height: 300px;
+  width: 100%;
+}
+
+/* Insight Box */
+.sim-insight-box {
+  background: rgba(88, 166, 255, 0.1);
+  border-left: 4px solid var(--accent);
+  padding: 16px 20px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.sim-insight-icon {
+  font-size: 1.2rem;
+  color: var(--accent);
+  margin-top: 2px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 900px) {
+  .sim-charts-row {
+    grid-template-columns: 1fr;
+  }
+}
 
 /* ── Chat ──────────────────────────────────────────────────── */
 /* UPDATE: adjusting for new navbar */
@@ -1222,4 +1426,54 @@ a:hover { text-decoration: underline; }
   align-items: center;
   gap: 10px;
   flex-wrap: nowrap;
+}
+
+/* Tooltip container */
+.sim-tooltip {
+  position: relative;
+  display: inline-block;
+  cursor: help;
+  margin-left: 6px;
+  color: var(--accent);
+}
+
+/* Tooltip text */
+.sim-tooltip .tooltip-text {
+  visibility: hidden;
+  width: 220px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: left;
+  border-radius: 6px;
+  padding: 8px 12px;
+  position: absolute;
+  z-index: 10;
+  bottom: 125%; /* Position above */
+  left: 50%;
+  margin-left: -110px;
+  opacity: 0;
+  transition: opacity 0.3s;
+  font-size: 0.75rem;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* Show tooltip */
+.sim-tooltip:hover .tooltip-text {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Arrow for tooltip */
+.sim-tooltip .tooltip-text::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -5px;
+  border-width: 5px;
+  border-style: solid;
+  border-color: var(--border) transparent transparent transparent;
 }
