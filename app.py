@@ -294,6 +294,9 @@ def data_page():
         {"user_id": uid}, sort=[("created_at", -1)]
     ))
 
+    # 🔥 ADD THIS
+    metrics = _get_user_metrics()
+
     # Serialise ObjectIds for template
     for t in txns:
         t["_id"] = str(t["_id"])
@@ -305,6 +308,7 @@ def data_page():
     return render_template("data.html",
                            transactions=txns,
                            assets=assets,
+                           category_breakdown=metrics["category_breakdown"],
                            username=session.get("username", ""))
 
 
@@ -362,6 +366,29 @@ def add_asset():
     result = get_collection("assets").insert_one(doc)
     return jsonify({"id": str(result.inserted_id)})
 
+@app.route("/update-rigidity", methods=["POST"])
+@login_required
+def update_rigidity():
+    data = request.get_json(force=True)
+    category = data.get("category")
+    rigidity = data.get("rigidity")
+
+    uid = ObjectId(session["user_id"])
+
+    # Get existing rules
+    user = get_collection("users").find_one({"_id": uid})
+    rules = user.get("rigidity_rules", {}) if user else {}
+
+    # Update rule
+    rules[category] = rigidity
+
+    # Save back
+    get_collection("users").update_one(
+        {"_id": uid},
+        {"$set": {"rigidity_rules": rules}}
+    )
+
+    return jsonify({"success": True})
 
 # ── Simulation ────────────────────────────────────────────────────────────────
 

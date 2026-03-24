@@ -3,6 +3,7 @@
 {% block page_title %}Manage Data{% endblock %}
 
 {% block content %}
+<div class = "data-page">
 <div class="tabs" id="data-tabs">
   <button class="tab active" data-target="tab-txn">
     Transactions <span class="badge">{{ transactions | length }}</span>
@@ -20,7 +21,13 @@
   <!-- LEFT -->
   <div class="left-actions">
 
-  <div class="filter-wrapper">
+
+
+</div>
+
+  <!-- RIGHT -->
+  <div class="right-actions">
+     <div class="filter-wrapper">
 
     <div class="filter-bar">
       <button class="btn btn--ghost btn--sm" id="filter-toggle">⚲ Filter</button>
@@ -45,12 +52,6 @@
     <div id="active-filters" class="filter-chips"></div>
 
   </div>
-
-</div>
-
-  <!-- RIGHT -->
-  <div class="right-actions">
-
     <button class="btn btn--ghost btn--sm" id="btn-select-mode">
       Select transactions
     </button>
@@ -70,8 +71,42 @@
 
 </div>
 
+<div class="data-layout">
 
+  <!-- LEFT: Expense Intelligence -->
+  <div class="expense-panel">
+    <div class="table-card">
+      <div class="table-header">
+        <h3>Expense Intelligence</h3>
+      </div>
 
+      <div class="table-scroll">
+        <table class="data-table" id="category-table">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Total</th>
+              <th>Type</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in category_breakdown %}
+            <tr>
+              <td>{{ c.category }}</td>
+              <td class="num">₹{{ "{:,.0f}".format(c.amount) }}</td>
+              <td class="editable-cell" data-category="{{ c.category }}">
+                <span class="rigidity-badge rigidity-{{ c.rigidity }}">
+                  {{ c.rigidity.upper() }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="transactions-panel">
   <div class="table-card">
     <div class="table-scroll">
       <table class="data-table" id="txn-table">
@@ -104,8 +139,9 @@
       </table>
     </div>
   </div>
+  </div>
 </div>
-
+</div>
 <!-- ── Assets ───────────────────────── -->
 <div class="tab-panel" id="tab-assets">
 
@@ -313,6 +349,63 @@ btnSelectAll.onclick = () => {
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.filter-wrapper')) {
     dropdown.classList.add('hidden');
+  }
+});
+// ── Editable Rigidity Dropdown ─────────────────
+
+let activeDropdown = null;
+
+document.querySelectorAll('.editable-cell').forEach(cell => {
+  cell.addEventListener('click', (e) => {
+    e.stopPropagation();
+
+    // Close existing dropdown
+    if (activeDropdown) activeDropdown.remove();
+
+    const current = cell.innerText.trim().toLowerCase();
+
+    const dropdown = document.createElement('div');
+    dropdown.className = 'rigidity-dropdown';
+
+    ['essential', 'flexible'].forEach(option => {
+      const div = document.createElement('div');
+      div.innerText = option.toUpperCase();
+
+      div.onclick = () => {
+        // Update UI
+        cell.innerHTML = `
+          <span class="rigidity-badge rigidity-${option}">
+            ${option.toUpperCase()}
+          </span>
+        `;
+
+        // 🔥 Backend hook (you'll wire later)
+        fetch('/update-rigidity', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            category: cell.dataset.category,
+            rigidity: option
+          })
+        });
+
+        dropdown.remove();
+        activeDropdown = null;
+      };
+
+      dropdown.appendChild(div);
+    });
+
+    cell.appendChild(dropdown);
+    activeDropdown = dropdown;
+  });
+});
+
+// Close on outside click
+document.addEventListener('click', () => {
+  if (activeDropdown) {
+    activeDropdown.remove();
+    activeDropdown = null;
   }
 });
 </script>
