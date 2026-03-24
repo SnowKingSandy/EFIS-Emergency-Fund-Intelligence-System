@@ -90,6 +90,7 @@ a:hover { text-decoration: underline; }
   display: flex;
   flex-direction: column;
   width: 100%;
+  min-width: 0;
 }
 
 
@@ -108,10 +109,10 @@ a:hover { text-decoration: underline; }
 /* UPDATE: Centered + wider content */
 .page-body {
   flex: 1;
-  padding: 24px 32px;
-  max-width: 1100px;
+  padding: 24px 40px;
+  max-width: 100%;
   width: 100%;
-  margin: 0 auto; /* centers content */
+  margin: 0 ;
 }
 
 /* ── Buttons ───────────────────────────────────────────────── */
@@ -217,7 +218,7 @@ a:hover { text-decoration: underline; }
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 18px 20px;
+  padding: 20px 22px;
   position: relative;
   overflow: hidden;
 }
@@ -249,22 +250,26 @@ a:hover { text-decoration: underline; }
 /* ── Chart grid ────────────────────────────────────────────── */
 .chart-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
   margin-bottom: 24px;
+  width: 100%;
 }
 .chart-card {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 18px;
+  padding: 24px 26px;
+  height: 360px;
+  display:flex;
+  flex-direction: column;
 }
-.chart-card--wide { grid-column: 1 / -1; }
+.chart-card--wide { grid-column: 1 / -1; height: 420px;}
 .chart-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 .chart-header h3 { font-size: 0.88rem; font-weight: 600; color: var(--text-primary); }
 .chart-meta { font-size: 0.75rem; color: var(--text-muted); }
@@ -1137,7 +1142,7 @@ a:hover { text-decoration: underline; }
 /* ── Responsive ────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .chart-grid { grid-template-columns: 1fr; }
-  .chart-card--wide { grid-column: 1; }
+  .chart-card--wide { height:340px; }
   .upload-layout { grid-template-columns: 1fr; }
   .sim-layout { grid-template-columns: 1fr; }
   .guide-layout { grid-template-columns: 1fr; }
@@ -1550,4 +1555,91 @@ a:hover { text-decoration: underline; }
 #category-table tbody tr:hover {
   background: var(--bg-hover);
   cursor: pointer;
+}
+
+/* ── Dashboard Layout (SAFE) ───────────────────────── */
+
+.dashboard-page .dashboard-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 36px;
+  align-items: start;
+  width: 100%;
+}
+
+/* LEFT KPI COLUMN */
+.dashboard-page .dashboard-kpis {
+  position: sticky;
+  top: 80px;
+}
+
+/* Override KPI grid ONLY here */
+.dashboard-page .kpi-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  height: 100%;
+}
+
+.dashboard-page .dashboard-kpis {
+  position:sticky;
+  top: 80px;
+  height:calc(100vh - 100px);
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard-page .kpi-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+/* RIGHT SIDE */
+.dashboard-page .dashboard-main {
+  display: block;
+}
+
+/* Ensure proper spacing */
+.dashboard-page .chart-grid {
+  margin-bottom: 20px;
+}
+
+.dashboard-main {
+  width: 100%;
+  min-width: 0;
+  display: block;
+}
+
+.chart-card canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  flex: 1;
+}
+
+/* ── Navbar Profile (CLICKABLE) ───────────────────────── */
+
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+
+  text-decoration: none; /* 🔥 remove underline */
+  padding: 6px 10px;
+  border-radius: 6px;
+
+  transition: background 0.15s, color 0.15s;
+}
+
+.profile:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.profile-icon {
+  font-size: 1rem;
 }

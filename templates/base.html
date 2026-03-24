@@ -36,10 +36,10 @@
     </div>
 
     <div class="nav-right">
-      <div class="profile">
-        <span class="profile-icon">👤</span>
-        <span>{{ username }}</span>
-      </div>
+      <a href="{{ url_for('profile') }}" class="profile">
+  <span class="profile-icon">👤</span>
+  <span>{{ username }}</span>
+</a>
       <a href="{{ url_for('logout') }}" class="btn-logout">Logout</a>
     </div>
   </nav>
