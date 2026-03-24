@@ -473,19 +473,29 @@ a:hover { text-decoration: underline; }
 /* ── Upload page ───────────────────────────────────────────── */
 .upload-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
   width: 100%;
 }
 
+.upload-grid > * {
+  min-width: 0;
+}
 .upload-column {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 #txn-note {
   padding: 8px 12px 4px;
   margin-top: 6px;
+}
+.upload-zone,
+.format-card,
+.preview-panel {
+  width: 100%;
+  max-width: 100%;
 }
 .hidden {
   display: none;
@@ -547,7 +557,8 @@ a:hover { text-decoration: underline; }
   font-size: 0.75rem;
   color: var(--text-secondary);
   overflow-x: auto;
-  white-space: pre;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* ── Simulation ────────────────────────────────────────────── */

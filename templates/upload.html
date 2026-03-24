@@ -30,8 +30,8 @@
         <h3>Transaction Preview</h3>
         <div class="preview-actions">
           <span id="txn-count" class="badge"></span>
-          <button class="btn btn--ghost btn--sm" id="btn-add-row">+ Add row</button>
-          <button class="btn btn--primary" id="btn-save">Save →</button>
+          <button class="btn btn--ghost btn--sm" id="btn-add-row-txn">+ Add row</button>
+            <button class="btn btn--primary" id="btn-save-txn">Save →</button>
         </div>
       </div>
 
@@ -77,8 +77,8 @@ cash,45000,Wallet</pre>
         <h3>Asset Preview</h3>
         <div class="preview-actions">
           <span id="asset-count" class="badge"></span>
-          <button class="btn btn--ghost btn--sm" id="btn-add-row">+ Add row</button>
-          <button class="btn btn--primary" id="btn-save">Save →</button>
+          <button class="btn btn--ghost btn--sm" id="btn-add-row-asset">+ Add row</button>
+<button class="btn btn--primary" id="btn-save-asset">Save →</button>
         </div>
       </div>
 
@@ -103,20 +103,23 @@ cash,45000,Wallet</pre>
 
 {% block scripts %}
 <script>
-let currentType   = null;
+let currentType    = null;
 let currentRecords = [];
 
-const txnCols    = ['date','amount','category','type','description'];
-const assetCols  = ['asset_type','value','label'];
+const txnCols   = ['date','amount','category','type','description'];
+const assetCols = ['asset_type','value','label'];
 
+/* ───────── Upload Setup ───────── */
 function setupZone(inputId, zoneId, dataType, cols) {
   const input = document.getElementById(inputId);
   const zone  = document.getElementById(zoneId);
 
   zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+
   zone.addEventListener('drop', e => {
-    e.preventDefault(); zone.classList.remove('drag-over');
+    e.preventDefault();
+    zone.classList.remove('drag-over');
     handleFile(e.dataTransfer.files[0], dataType, cols);
   });
 
@@ -125,19 +128,19 @@ function setupZone(inputId, zoneId, dataType, cols) {
   });
 }
 
+/* ───────── File Upload ───────── */
 async function handleFile(file, dataType, cols) {
-  showLoading(true);
-
   const fd = new FormData();
   fd.append('file', file);
 
-  const endpoint = dataType === 'transactions' ? '/upload/transactions' : '/upload/assets';
+  const endpoint = dataType === 'transactions'
+    ? '/upload/transactions'
+    : '/upload/assets';
+
   const res  = await fetch(endpoint, { method: 'POST', body: fd });
   const data = await res.json();
 
-  showLoading(false);
-
-  if (data.error) { showError(data.error); return; }
+  if (data.error) { alert(data.error); return; }
 
   currentType    = dataType;
   currentRecords = data.records;
@@ -150,12 +153,14 @@ async function handleFile(file, dataType, cols) {
 
   if (data.errors && data.errors.length) {
     errBox.style.display = 'block';
-    errBox.textContent = `${data.errors.length} rows skipped: ${data.errors.slice(0,3).join(' | ')}`;
+    errBox.textContent =
+      `${data.errors.length} rows skipped: ${data.errors.slice(0,3).join(' | ')}`;
   } else {
     errBox.style.display = 'none';
   }
 }
 
+/* ───────── Preview ───────── */
 function renderPreview(records, cols, dataType) {
   currentType = dataType;
   const isTxn = currentType === 'transactions';
@@ -167,7 +172,8 @@ function renderPreview(records, cols, dataType) {
   document.getElementById(isTxn ? 'txn-format' : 'asset-format').classList.add('hidden');
   document.getElementById(isTxn ? 'txn-preview' : 'asset-preview').classList.remove('hidden');
 
-  thead.innerHTML = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '<th></th></tr>';
+  thead.innerHTML =
+    '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '<th></th></tr>';
 
   if (isTxn) {
     const limited = records.slice(0, 10);
@@ -183,6 +189,7 @@ function renderPreview(records, cols, dataType) {
   }
 }
 
+/* ───────── Rows ───────── */
 function renderRows(records, cols) {
   const isTxn = currentType === 'transactions';
   const tbody = document.getElementById(isTxn ? 'txn-tbody' : 'asset-tbody');
@@ -194,13 +201,11 @@ function renderRows(records, cols) {
 
     tr.innerHTML =
       cols.map(c => {
-        const val = row[c] !== undefined ? row[c] : '';
+        const val = row[c] ?? '';
         return `<td><input class="cell-input" data-row="${i}" data-col="${c}" value="${val}" /></td>`;
       }).join('') +
-      (isTxn
-        ? `<td></td>`
-        : `<td><button class="btn-icon btn-icon--del" onclick="deleteRow(${i})">✕</button></td>`
-      );
+      (isTxn ? `<td></td>` :
+        `<td><button class="btn-icon btn-icon--del" onclick="deleteRow(${i})">✕</button></td>`);
 
     tbody.appendChild(tr);
   });
@@ -216,40 +221,41 @@ function renderRows(records, cols) {
 
 function deleteRow(i) {
   currentRecords.splice(i, 1);
-
   const cols = currentType === 'transactions' ? txnCols : assetCols;
   renderRows(currentRecords, cols);
-
-  const countEl = document.getElementById(
-    currentType === 'transactions' ? 'txn-count' : 'asset-count'
-  );
-
-  countEl.textContent = `${currentRecords.length} rows`;
 }
 
-document.getElementById('btn-add-row').addEventListener('click', () => {
-  const cols = currentType === 'transactions' ? txnCols : assetCols;
+/* ───────── Add Row ───────── */
+document.getElementById('btn-add-row-txn').onclick = () => addRow('transactions');
+document.getElementById('btn-add-row-asset').onclick = () => addRow('assets');
+
+function addRow(type) {
+  currentType = type;
+
+  const cols = type === 'transactions' ? txnCols : assetCols;
 
   const blank = {};
   cols.forEach(c => blank[c] = '');
-
-  if (currentType === 'transactions') blank.type = 'expense';
+  if (type === 'transactions') blank.type = 'expense';
 
   currentRecords.push(blank);
   renderRows(currentRecords, cols);
+}
 
-  const countEl = document.getElementById(
-    currentType === 'transactions' ? 'txn-count' : 'asset-count'
+/* ───────── Save (FIXED) ───────── */
+document.getElementById('btn-save-txn').onclick = () => saveData('transactions');
+document.getElementById('btn-save-asset').onclick = () => saveData('assets');
+
+async function saveData(type) {
+  currentType = type;
+
+  const btn = document.getElementById(
+    type === 'transactions' ? 'btn-save-txn' : 'btn-save-asset'
   );
 
-  countEl.textContent = `${currentRecords.length} rows`;
-});
-
-document.getElementById('btn-save').addEventListener('click', async () => {
-  const btn = document.getElementById('btn-save');
-
   btn.disabled = true;
-  btn.innerHTML = 'Saving <span class="spinner"></span>';
+  const originalText = btn.innerHTML;
+  btn.innerHTML = 'Saving...';
 
   try {
     const res = await fetch('/upload/save', {
@@ -262,41 +268,19 @@ document.getElementById('btn-save').addEventListener('click', async () => {
 
     if (data.saved !== undefined) {
       showToast(`Saved ${data.saved} records successfully`, 'success');
-
-      const cols = currentType === 'transactions' ? txnCols : assetCols;
-      const isTxn = currentType === 'transactions';
-
-      const countEl = document.getElementById(
-        isTxn ? 'txn-count' : 'asset-count'
-      );
-
-      if (isTxn) {
-        const limited = currentRecords.slice(0, 10);
-        renderRows(limited, cols);
-        countEl.textContent = `Showing ${limited.length} of ${currentRecords.length} rows`;
-      } else {
-        renderRows(currentRecords, cols);
-        countEl.textContent = `${currentRecords.length} rows`;
-      }
-
-      document.getElementById('file-txn').value = '';
-      document.getElementById('file-assets').value = '';
-
     } else {
       showToast(data.error || 'Save failed', 'error');
     }
 
-  } catch (err) {
-    showToast('Network error. Try again.', 'error');
+  } catch {
+    showToast('Network error', 'error');
   }
 
   btn.disabled = false;
-  btn.innerHTML = 'Save to database →';
-});
+  btn.innerHTML = originalText;
+}
 
-function showError(msg) { alert('Error: ' + msg); }
-function showLoading(on) {}
-
+/* ───────── Toast ───────── */
 function showToast(msg, type) {
   const t = document.createElement('div');
   t.className = `toast toast--${type}`;
@@ -306,7 +290,8 @@ function showToast(msg, type) {
   setTimeout(() => t.remove(), 3000);
 }
 
-setupZone('file-txn',    'zone-txn',    'transactions', txnCols);
-setupZone('file-assets', 'zone-assets', 'assets',       assetCols);
+/* ───────── Init ───────── */
+setupZone('file-txn', 'zone-txn', 'transactions', txnCols);
+setupZone('file-assets', 'zone-assets', 'assets', assetCols);
 </script>
 {% endblock %}
