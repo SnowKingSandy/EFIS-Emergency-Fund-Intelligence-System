@@ -3,12 +3,12 @@
 {% block page_title %}Upload Data{% endblock %}
 
 {% block content %}
-<div class="upload-layout">
+<div class="upload-grid">
 
-  <!-- ── Left: File dropzones ─────────────────────────────────────────────── -->
-  <div class="upload-zones">
+  <!-- ───────── TRANSACTIONS COLUMN ───────── -->
+  <div class="upload-column">
 
-    <div class="upload-zone" id="zone-txn" data-type="transactions">
+    <div class="upload-zone" id="zone-txn">
       <input type="file" id="file-txn" accept=".csv,.pdf" hidden />
       <label for="file-txn" class="drop-label">
         <span class="drop-icon">↑</span>
@@ -17,7 +17,45 @@
       </label>
     </div>
 
-    <div class="upload-zone" id="zone-assets" data-type="assets">
+    <!-- FORMAT -->
+    <div class="format-card" id="txn-format">
+      <h4>Transactions CSV format</h4>
+      <pre class="code-block">date,amount,category,type,description
+2024-01-01,50000,salary,income,Monthly salary</pre>
+    </div>
+
+    <!-- PREVIEW -->
+    <div class="preview-panel hidden" id="txn-preview">
+      <div class="preview-header">
+        <h3>Transaction Preview</h3>
+        <div class="preview-actions">
+          <span id="txn-count" class="badge"></span>
+          <button class="btn btn--ghost btn--sm" id="btn-add-row">+ Add row</button>
+          <button class="btn btn--primary" id="btn-save">Save →</button>
+        </div>
+      </div>
+
+      <!-- ERROR -->
+      <div id="txn-errors" class="alert alert--error" style="display:none"></div>
+
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead id="txn-thead"></thead>
+          <tbody id="txn-tbody"></tbody>
+        </table>
+      </div>
+
+      <!-- NOTE -->
+      <div id="txn-note" class="text-muted" style="margin-top:8px;"></div>
+    </div>
+
+  </div>
+
+
+  <!-- ───────── ASSETS COLUMN ───────── -->
+  <div class="upload-column">
+
+    <div class="upload-zone" id="zone-assets">
       <input type="file" id="file-assets" accept=".csv" hidden />
       <label for="file-assets" class="drop-label">
         <span class="drop-icon">↑</span>
@@ -26,48 +64,40 @@
       </label>
     </div>
 
-  </div>
+    <!-- FORMAT -->
+    <div class="format-card" id="asset-format">
+      <h4>Assets CSV format</h4>
+      <pre class="code-block">asset_type,value,label
+cash,45000,Wallet</pre>
+    </div>
 
-  <!-- ── Right: Preview / edit table ─────────────────────────────────────── -->
-  <div class="preview-panel" id="preview-panel" style="display:none">
-    <div class="preview-header">
-      <h3 id="preview-title">Preview</h3>
-      <div class="preview-actions">
-        <span id="preview-count" class="badge"></span>
-        <button class="btn btn--ghost btn--sm" id="btn-add-row">+ Add row</button>
-        <button class="btn btn--primary" id="btn-save">Save to database →</button>
+    <!-- PREVIEW -->
+    <div class="preview-panel hidden" id="asset-preview">
+      <div class="preview-header">
+        <h3>Asset Preview</h3>
+        <div class="preview-actions">
+          <span id="asset-count" class="badge"></span>
+          <button class="btn btn--ghost btn--sm" id="btn-add-row">+ Add row</button>
+          <button class="btn btn--primary" id="btn-save">Save →</button>
+        </div>
       </div>
+
+      <!-- ERROR -->
+      <div id="asset-errors" class="alert alert--error" style="display:none"></div>
+
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead id="asset-thead"></thead>
+          <tbody id="asset-tbody"></tbody>
+        </table>
+      </div>
+
+      <!-- NOTE -->
+      <div id="asset-note" class="text-muted" style="margin-top:8px;"></div>
     </div>
-    <div id="preview-errors" class="alert alert--error" style="display:none"></div>
-    <div class="table-scroll">
-      <table class="data-table" id="preview-table">
-        <thead id="preview-thead"></thead>
-        <tbody id="preview-tbody"></tbody>
-      </table>
-    </div>
-    <div class="text-muted" id="preview-note" style="margin-top:8px;"></div>
+
   </div>
 
-</div>
-
-<!-- Sample format cards -->
-<div class="format-cards">
-  <div class="format-card">
-    <h4>Transactions CSV format</h4>
-    <pre class="code-block">date,amount,category,type,description
-2024-01-01,50000,salary,income,Monthly salary
-2024-01-05,15000,rent,expense,House rent
-2024-01-10,5000,food,expense,Groceries</pre>
-  </div>
-  <div class="format-card">
-    <h4>Assets CSV format</h4>
-    <pre class="code-block">asset_type,value,label
-cash,45000,Wallet + petty cash
-savings,850000,SBI savings account
-fd,1500000,HDFC 1yr FD
-stock,1200000,Equity portfolio
-real_estate,9500000,Apartment</pre>
-  </div>
 </div>
 {% endblock %}
 
@@ -83,7 +113,6 @@ function setupZone(inputId, zoneId, dataType, cols) {
   const input = document.getElementById(inputId);
   const zone  = document.getElementById(zoneId);
 
-  // Drag-and-drop
   zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
   zone.addEventListener('drop', e => {
@@ -98,12 +127,14 @@ function setupZone(inputId, zoneId, dataType, cols) {
 
 async function handleFile(file, dataType, cols) {
   showLoading(true);
-  const fd   = new FormData();
+
+  const fd = new FormData();
   fd.append('file', file);
 
   const endpoint = dataType === 'transactions' ? '/upload/transactions' : '/upload/assets';
   const res  = await fetch(endpoint, { method: 'POST', body: fd });
   const data = await res.json();
+
   showLoading(false);
 
   if (data.error) { showError(data.error); return; }
@@ -113,7 +144,10 @@ async function handleFile(file, dataType, cols) {
 
   renderPreview(currentRecords, cols, dataType);
 
-  const errBox = document.getElementById('preview-errors');
+  const errBox = document.getElementById(
+    dataType === 'transactions' ? 'txn-errors' : 'asset-errors'
+  );
+
   if (data.errors && data.errors.length) {
     errBox.style.display = 'block';
     errBox.textContent = `${data.errors.length} rows skipped: ${data.errors.slice(0,3).join(' | ')}`;
@@ -123,58 +157,58 @@ async function handleFile(file, dataType, cols) {
 }
 
 function renderPreview(records, cols, dataType) {
-  currentType = dataType; // 🔥 ensure state is always synced
+  currentType = dataType;
+  const isTxn = currentType === 'transactions';
 
-  document.getElementById('preview-panel').style.display = 'flex';
-  document.getElementById('preview-panel').style.flexDirection = 'column';
+  const thead   = document.getElementById(isTxn ? 'txn-thead' : 'asset-thead');
+  const countEl = document.getElementById(isTxn ? 'txn-count' : 'asset-count');
+  const noteEl  = document.getElementById(isTxn ? 'txn-note'  : 'asset-note');
 
-  document.getElementById('preview-title').textContent =
-    currentType === 'transactions' ? 'Transaction Preview' : 'Asset Preview';
+  document.getElementById(isTxn ? 'txn-format' : 'asset-format').classList.add('hidden');
+  document.getElementById(isTxn ? 'txn-preview' : 'asset-preview').classList.remove('hidden');
 
-  const thead = document.getElementById('preview-thead');
   thead.innerHTML = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '<th></th></tr>';
 
-  if (currentType === 'transactions') {
+  if (isTxn) {
     const limited = records.slice(0, 10);
     renderRows(limited, cols);
 
-    document.getElementById('preview-count').textContent =
-      `Showing ${limited.length} of ${records.length} rows`;
-
-    document.getElementById('preview-note').textContent =
-      `Preview limited to first 10 rows`;
-
+    countEl.textContent = `Showing ${limited.length} of ${records.length} rows`;
+    noteEl.textContent  = `Preview limited to first 10 rows`;
   } else {
     renderRows(records, cols);
 
-    document.getElementById('preview-count').textContent =
-      `${records.length} rows`;
-
-    document.getElementById('preview-note').textContent = '';
+    countEl.textContent = `${records.length} rows`;
+    noteEl.textContent  = '';
   }
 }
 
 function renderRows(records, cols) {
-  const tbody = document.getElementById('preview-tbody');
+  const isTxn = currentType === 'transactions';
+  const tbody = document.getElementById(isTxn ? 'txn-tbody' : 'asset-tbody');
+
   tbody.innerHTML = '';
+
   records.forEach((row, i) => {
     const tr = document.createElement('tr');
-    tr.innerHTML = cols.map(c => {
-  const val = row[c] !== undefined ? row[c] : '';
-  return `<td><input class="cell-input" data-row="${i}" data-col="${c}" value="${val}" /></td>`;
-}).join('') +
 
-(currentType === 'transactions'
-  ? `<td></td>`  // ❌ no delete button
-  : `<td><button class="btn-icon btn-icon--del" onclick="deleteRow(${i})">✕</button></td>`
-);
+    tr.innerHTML =
+      cols.map(c => {
+        const val = row[c] !== undefined ? row[c] : '';
+        return `<td><input class="cell-input" data-row="${i}" data-col="${c}" value="${val}" /></td>`;
+      }).join('') +
+      (isTxn
+        ? `<td></td>`
+        : `<td><button class="btn-icon btn-icon--del" onclick="deleteRow(${i})">✕</button></td>`
+      );
+
     tbody.appendChild(tr);
   });
 
-  // Live-sync edits back to currentRecords
   tbody.querySelectorAll('.cell-input').forEach(inp => {
     inp.addEventListener('input', e => {
-      const r = +e.target.dataset.row, c = e.target.dataset.col;
+      const r = +e.target.dataset.row;
+      const c = e.target.dataset.col;
       currentRecords[r][c] = e.target.value;
     });
   });
@@ -182,19 +216,33 @@ function renderRows(records, cols) {
 
 function deleteRow(i) {
   currentRecords.splice(i, 1);
+
   const cols = currentType === 'transactions' ? txnCols : assetCols;
   renderRows(currentRecords, cols);
-  document.getElementById('preview-count').textContent = `${currentRecords.length} rows`;
+
+  const countEl = document.getElementById(
+    currentType === 'transactions' ? 'txn-count' : 'asset-count'
+  );
+
+  countEl.textContent = `${currentRecords.length} rows`;
 }
 
 document.getElementById('btn-add-row').addEventListener('click', () => {
   const cols = currentType === 'transactions' ? txnCols : assetCols;
+
   const blank = {};
   cols.forEach(c => blank[c] = '');
+
   if (currentType === 'transactions') blank.type = 'expense';
+
   currentRecords.push(blank);
   renderRows(currentRecords, cols);
-  document.getElementById('preview-count').textContent = `${currentRecords.length} rows`;
+
+  const countEl = document.getElementById(
+    currentType === 'transactions' ? 'txn-count' : 'asset-count'
+  );
+
+  countEl.textContent = `${currentRecords.length} rows`;
 });
 
 document.getElementById('btn-save').addEventListener('click', async () => {
@@ -204,7 +252,7 @@ document.getElementById('btn-save').addEventListener('click', async () => {
   btn.innerHTML = 'Saving <span class="spinner"></span>';
 
   try {
-    const res  = await fetch('/upload/save', {
+    const res = await fetch('/upload/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: currentType, records: currentRecords })
@@ -215,17 +263,21 @@ document.getElementById('btn-save').addEventListener('click', async () => {
     if (data.saved !== undefined) {
       showToast(`Saved ${data.saved} records successfully`, 'success');
 
-      document.getElementById('preview-panel').style.display = 'none';
-      // Keep preview but limit to first 10 rows
-        const cols = currentType === 'transactions' ? txnCols : assetCols;
+      const cols = currentType === 'transactions' ? txnCols : assetCols;
+      const isTxn = currentType === 'transactions';
 
+      const countEl = document.getElementById(
+        isTxn ? 'txn-count' : 'asset-count'
+      );
+
+      if (isTxn) {
         const limited = currentRecords.slice(0, 10);
         renderRows(limited, cols);
-
-        // Update count UI
-        const total = currentRecords.length;
-        document.getElementById('preview-count').textContent =
-        `Showing ${limited.length} of ${total} rows`;
+        countEl.textContent = `Showing ${limited.length} of ${currentRecords.length} rows`;
+      } else {
+        renderRows(currentRecords, cols);
+        countEl.textContent = `${currentRecords.length} rows`;
+      }
 
       document.getElementById('file-txn').value = '';
       document.getElementById('file-assets').value = '';
@@ -243,14 +295,14 @@ document.getElementById('btn-save').addEventListener('click', async () => {
 });
 
 function showError(msg) { alert('Error: ' + msg); }
-function showLoading(on) { /* could add spinner */ }
+function showLoading(on) {}
+
 function showToast(msg, type) {
   const t = document.createElement('div');
   t.className = `toast toast--${type}`;
   t.textContent = msg;
 
-  document.body.appendChild(t); // 🔥 KEY CHANGE
-
+  document.body.appendChild(t);
   setTimeout(() => t.remove(), 3000);
 }
 
