@@ -246,7 +246,11 @@ a:hover { text-decoration: underline; }
 .kpi-card--rigidity  .kpi-bar { background: var(--amber); }
 .kpi-card--expense   .kpi-bar { background: var(--red); width: 100% !important; }
 .kpi-hint { font-size: 0.72rem; color: var(--text-muted); }
-
+.kpi-subtext {
+  font-size: 0.9rem;   /* slightly bigger than hint */
+  color: var(--text-muted); /* same as hint */
+  margin-top: 4px;
+}
 /* ── Chart grid ────────────────────────────────────────────── */
 .chart-grid {
   display: grid;

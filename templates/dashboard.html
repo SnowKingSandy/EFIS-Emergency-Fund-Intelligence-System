@@ -32,6 +32,9 @@
             <div class="kpi-bar" style="width: {{ metrics.liquidity_score }}%"></div>
           </div>
           <div class="kpi-hint">Target: 40–60 %</div>
+          <div class="kpi-subtext">
+  {{ metrics.liquidity_score }}% of your assets are liquid
+</div>
         </div>
 
         <div class="kpi-card kpi-card--rigidity">
@@ -42,6 +45,9 @@
             <div class="kpi-bar" style="width: {{ metrics.rigidity_score }}%"></div>
           </div>
           <div class="kpi-hint">Lower = more flexible</div>
+          <div class="kpi-subtext">
+  {{ metrics.rigidity_score }}% of your expenses are essential
+</div>
         </div>
 
         <div class="kpi-card kpi-card--expense">
