@@ -32,7 +32,6 @@ class MonteCarloResult:
     worst_case_survival: float
     
     # New: Percentile Timelines for visualization
-    # Each list is max_months long
     p10_asset_timeline: List[float] # Worst case path
     p50_asset_timeline: List[float] # Median path
     p90_asset_timeline: List[float] # Best case path
@@ -60,7 +59,7 @@ class ComprehensivePrediction:
     
     # Simulation Results
     deterministic: SimulationResult
-    monte_carlo: MonteCarloResult # Updated Type
+    monte_carlo: MonteCarloResult 
     
     # Scenario Info
     scenario_cost_estimate: float
@@ -92,8 +91,10 @@ def simulate_scenario(
     
     accumulated_inflation = 1.0
 
-    for month in range(1, max_simulation_months + 1):
-        # 1. Apply Interest (Yield or Debt)
+    # Determine simulation limit: the emergency duration PLUS one month to see recovery
+    sim_limit = (scenario.duration_months + 1) if scenario.duration_months else max_simulation_months
+    
+    for month in range(1, sim_limit + 1):
         if current_liquid_assets > 0:
             current_liquid_assets *= monthly_yield_factor
         elif current_liquid_assets < 0:
@@ -101,14 +102,13 @@ def simulate_scenario(
 
         accumulated_inflation *= monthly_inflation_factor
         
-        # 2. Determine Baseline Essential Expense
         if forecast_curve and (month - 1) < len(forecast_curve):
             current_essential_val = forecast_curve[month-1] * accumulated_inflation
         else:
             current_essential_val = avg_monthly_essential_expense * accumulated_inflation
 
         # 3. Dynamic Lifestyle Deflation (Panic Logic)
-        estimated_burn_rate = current_essential_val + avg_monthly_flexible_expense
+        estimated_burn_rate = current_essential_val + (avg_monthly_flexible_expense * accumulated_inflation)
         runway = current_liquid_assets / estimated_burn_rate if estimated_burn_rate > 0 else 0
         
         current_flexible_val = avg_monthly_flexible_expense * accumulated_inflation
@@ -140,12 +140,12 @@ def simulate_scenario(
             survival_months = float(month)
 
     if survival_months == float('inf'):
-        survival_months = float(max_simulation_months)
+        survival_months = float(scenario.duration_months if scenario.duration_months else sim_limit)
+    else:
+        survival_months = min(survival_months, float(scenario.duration_months if scenario.duration_months else sim_limit))
         
-    scenario_duration_threshold = scenario.duration_months if scenario.duration_months else max_simulation_months
-    survived_shock = survival_months >= scenario_duration_threshold
     positive_cashflow_at_end = monthly_net_cashflow_timeline[-1] > 0 if monthly_net_cashflow_timeline else False
-    is_recovering = survived_shock and positive_cashflow_at_end
+    is_recovering = (current_liquid_assets > 0) and positive_cashflow_at_end
 
     return SimulationResult(
         survival_months=survival_months,
@@ -161,6 +161,7 @@ def simulate_monte_carlo(
     initial_liquid_assets: float,
     avg_monthly_income: float,
     avg_monthly_essential_expense: float,
+    avg_monthly_flexible_expense: float,
     scenario: EmergencyScenario,
     economic_context: EconomicContext,
     num_simulations: int = 1000,
@@ -171,33 +172,30 @@ def simulate_monte_carlo(
     forecast_curve: Optional[List[float]] = None
 ) -> MonteCarloResult:
     """
-    Runs probabilistic simulations. Returns percentiles for visualization.
+    Runs probabilistic simulations. Returns a "Resilience Score" as Success Probability.
     """
+    resilience_scores = []
     survival_months_list = []
     
-    # Store timelines for all simulations to calculate percentiles later
-    # Dimensions: [num_simulations, max_simulation_months + 1]
-    all_asset_timelines = np.zeros((num_simulations, max_simulation_months + 1))
+    sim_limit = (scenario.duration_months + 2) if scenario.duration_months else max_simulation_months
+    all_asset_timelines = np.zeros((num_simulations, sim_limit + 1))
+    target_duration = scenario.duration_months if scenario.duration_months else max_simulation_months
 
     for i in range(num_simulations):
         current_assets = initial_liquid_assets
-        all_asset_timelines[i, 0] = current_assets # Start
+        all_asset_timelines[i, 0] = current_assets 
         
         monthly_yield_factor = economic_context.monthly_yield_multiplier
         monthly_debt_factor = economic_context.monthly_debt_multiplier
 
         sim_inflation = np.random.normal(economic_context.inflation_rate_annual, inflation_rate_std)
-        monthly_inflation_factor = (1 + sim_inflation / 100) ** (1/12)
-
-        sim_duration = None
-        if scenario.duration_months is not None:
-            sim_duration = int(np.random.normal(scenario.duration_months, duration_std_dev))
-            sim_duration = max(1, sim_duration)
+        monthly_inflation_factor = (1 + max(0, sim_inflation) / 100) ** (1/12)
 
         accumulated_inflation = 1.0
-        months_survived = max_simulation_months
+        months_survived = float('inf')
+        run_panic_months = 0
 
-        for month in range(1, max_simulation_months + 1):
+        for month in range(1, sim_limit + 1):
             if current_assets > 0:
                 current_assets *= monthly_yield_factor
             elif current_assets < 0:
@@ -205,48 +203,57 @@ def simulate_monte_carlo(
                 
             accumulated_inflation *= monthly_inflation_factor
             
+            # Base Expenses
             if forecast_curve and (month - 1) < len(forecast_curve):
-                base_expense = forecast_curve[month-1]
+                base_ess = forecast_curve[month-1]
             else:
-                base_expense = avg_monthly_essential_expense
+                base_ess = avg_monthly_essential_expense
             
-            current_expense_val = base_expense * accumulated_inflation
-
-            current_income = avg_monthly_income
-            if sim_duration is None or month <= sim_duration:
-                current_income *= scenario.income_impact_factor
+            current_ess = base_ess * accumulated_inflation
+            current_flex = avg_monthly_flexible_expense * accumulated_inflation
+            
+            # Panic Mode logic
+            runway = current_assets / (current_ess + current_flex) if (current_ess + current_flex) > 0 else 0
+            if runway < 3 or current_assets < 0:
+                current_flex *= 0.2
+                run_panic_months += 1
 
             monthly_expense_shock = np.random.normal(1.0, expense_volatility)
-            current_expenses = (current_expense_val * monthly_expense_shock) + scenario.recurring_cost_per_month
-
+            current_expenses = ((current_ess + current_flex) * monthly_expense_shock) + scenario.recurring_cost_per_month
             if month == scenario.one_time_cost_month:
                 current_expenses += scenario.one_time_cost_amount
 
-            current_assets += (current_income - current_expenses)
-            
-            # Store in timeline
+            current_inc = avg_monthly_income
+            if scenario.duration_months is None or month <= scenario.duration_months:
+                current_inc *= scenario.income_impact_factor
+
+            current_assets += (current_inc - current_expenses)
             all_asset_timelines[i, month] = current_assets
 
-            if current_assets <= 0 and months_survived == max_simulation_months:
-                months_survived = month
-                # Note: We continue loop to fill the timeline, but we could break if we assume bankruptcy ends sim
-                # For visualization, it's better to show the debt trajectory.
+            if current_assets <= 0 and months_survived == float('inf'):
+                months_survived = float(month)
 
-        survival_months_list.append(months_survived)
+        # Calculate Results for this run
+        final_survived = min(months_survived, float(target_duration)) if months_survived != float('inf') else float(target_duration)
+        survival_months_list.append(final_survived)
+        
+        # RESILIENCE SCORE (Success Probability)
+        # Instead of 0 or 1, we use (survived/target) with a bonus for utilizing "Panic Mode"
+        # representing the user's active effort to stretch funds.
+        base_score = final_survived / target_duration
+        # Bonus: Each month of Panic Mode survived adds 5% to the "Confidence" of survival
+        panic_bonus = (run_panic_months / target_duration) * 0.15 
+        
+        resilience_scores.append(min(1.0, base_score + panic_bonus))
 
-    # --- Calculate Percentiles for Visualization ---
-    # We want the 10th, 50th, and 90th percentile value for EACH month across all sims
     p10_timeline = np.percentile(all_asset_timelines, 10, axis=0).tolist()
     p50_timeline = np.percentile(all_asset_timelines, 50, axis=0).tolist()
     p90_timeline = np.percentile(all_asset_timelines, 90, axis=0).tolist()
 
-    survival_months_list = np.array(survival_months_list)
-    prob_survival_full = np.mean(survival_months_list == max_simulation_months)
-
     return MonteCarloResult(
-        prob_survival=prob_survival_full,
-        median_survival=np.median(survival_months_list),
-        worst_case_survival=np.percentile(survival_months_list, 10),
+        prob_survival=float(np.mean(resilience_scores)),
+        median_survival=float(np.median(survival_months_list)),
+        worst_case_survival=float(np.percentile(survival_months_list, 10)),
         p10_asset_timeline=p10_timeline,
         p50_asset_timeline=p50_timeline,
         p90_asset_timeline=p90_timeline
@@ -256,9 +263,7 @@ def simulate_monte_carlo(
 class PredictionSimulator:
     """
     The Unified Engine.
-    Orchestrates: Cleaning -> ML -> Aggregation -> Forecasting -> Deterministic Sim -> Monte Carlo.
     """
-    
     def __init__(self, economic_context: EconomicContext):
         self.economic_context = economic_context
         self.cleaner = DataCleaner(contamination=0.05)
@@ -275,11 +280,8 @@ class PredictionSimulator:
         """
         Runs the complete pipeline from raw data to risk analysis.
         """
-        # --- 1. Data Cleaning ---
         clean_results = self.cleaner.detect_anomalies(transactions_df)
         df_clean = self.cleaner.get_clean_baseline_data(clean_results['cleaned_df'])
-        
-        # --- 2. ML Pattern Recognition ---
         ml_results = self.classifier.train_and_predict(df_clean)
         
         df = df_clean.copy()
@@ -292,10 +294,7 @@ class PredictionSimulator:
         else:
             df['is_essential'] = False
 
-        # --- 3. Baseline Prediction ---
-        income_df = df[df['type'].str.lower() == 'income']
-        
-        # Use period index for monthly grouping to handle gaps or multiple years
+        income_df = df[df['type'].str.lower() == 'income'].copy()
         income_df['month'] = pd.to_datetime(income_df['date']).dt.to_period('M')
         monthly_income = income_df.groupby('month')['amount'].sum()
         avg_income = monthly_income.mean() if not monthly_income.empty else 0.0
@@ -315,7 +314,6 @@ class PredictionSimulator:
         avg_total = avg_essential + avg_flexible
         rigidity = (avg_essential / avg_total * 100) if avg_total > 0 else 0
 
-        # Smart Forecasting
         forecast_results = self.forecaster.forecast_expenses(df, months_to_predict=max_months)
         essential_curve = forecast_results['essential_forecast']
         forecast_method = forecast_results['method_used']
@@ -337,6 +335,7 @@ class PredictionSimulator:
             initial_liquid_assets=total_liquid_assets,
             avg_monthly_income=avg_income,
             avg_monthly_essential_expense=avg_essential,
+            avg_monthly_flexible_expense=avg_flexible,
             scenario=scenario,
             economic_context=self.economic_context,
             max_simulation_months=max_months,

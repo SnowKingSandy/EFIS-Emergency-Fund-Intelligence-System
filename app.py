@@ -41,6 +41,7 @@ from bson import ObjectId
 import bcrypt
 import pandas as pd
 import numpy as np
+import random
 
 from database import (
     get_collection, ensure_indexes,
@@ -262,20 +263,38 @@ def save_uploaded():
         # Replace all assets for this user on each save (simpler UX)
         get_collection("assets").delete_many({"user_id": uid})
         docs = []
+        
+        # We start fresh with user weights based on the new upload
+        new_lw = {}
+        
         for r in records:
             try:
+                asset_type = str(r["asset_type"]).strip().lower()
+                
+                # Use uploaded weight, or a RANDOM weight if none provided
+                weight = r.get("weight")
+                if weight is None:
+                    weight = round(random.uniform(0.1, 1.0), 2)
+                
+                new_lw[asset_type] = weight # Add to the new weight map
+                
                 docs.append(
                     make_asset(
                         uid,
-                        r["asset_type"],
+                        asset_type,
                         float(str(r["value"]).replace(",", "").replace("₹", "") or 0),
                         r.get("label", ""),
+                        weight,
                     )
                 )
             except (KeyError, ValueError):
                 continue
+        
         if docs:
             get_collection("assets").insert_many(docs)
+            # OVERWRITE user's weight map with exactly what was in the file
+            get_collection("users").update_one({"_id": uid}, {"$set": {"liquidity_weights": new_lw}})
+            
         return jsonify({"saved": len(docs)})
 
     return jsonify({"error": "Unknown type"}), 400
@@ -323,6 +342,17 @@ def delete_record():
     if coll not in ("transactions", "assets"):
         return jsonify({"error": "Invalid collection"}), 400
 
+    # If deleting an asset, we should also consider removing its weight from the user profile 
+    # to keep the Profile tab clean.
+    if coll == "assets":
+        asset = get_collection("assets").find_one({"_id": ObjectId(doc_id)})
+        if asset:
+            asset_type = asset.get("asset_type")
+            # Only remove if no other assets of this type exist for this user
+            count = get_collection("assets").count_documents({"user_id": uid, "asset_type": asset_type})
+            if count <= 1:
+                get_collection("users").update_one({"_id": uid}, {"$unset": {f"liquidity_weights.{asset_type}": ""}})
+
     result = get_collection(coll).delete_one(
         {"_id": ObjectId(doc_id), "user_id": uid}
     )
@@ -354,12 +384,26 @@ def add_transaction():
 def add_asset():
     d = request.get_json(force=True)
     uid = ObjectId(session["user_id"])
+    
+    # Get user weights
+    user = get_collection("users").find_one({"_id": uid})
+    lw = user.get("liquidity_weights", {})
+    asset_type = str(d["asset_type"]).strip().lower()
+    
+    # Random fallback if weight not provided
+    weight = d.get("weight")
+    if weight is None:
+        weight = round(random.uniform(0.1, 1.0), 2)
+        lw[asset_type] = weight
+        get_collection("users").update_one({"_id": uid}, {"$set": {"liquidity_weights": lw}})
+
     try:
         doc = make_asset(
             uid,
-            d["asset_type"],
+            asset_type,
             float(str(d["value"]).replace(",", "").replace("₹", "")),
             d.get("label", ""),
+            weight
         )
     except (KeyError, ValueError) as e:
         return jsonify({"error": str(e)}), 400
@@ -447,7 +491,8 @@ def run_simulation():
     for a in assets:
         asset_docs.append({
             "asset_type": a.get("asset_type"),
-            "value": a.get("value")
+            "value": a.get("value"),
+            "weight": a.get("weight") # Now includes the per-asset weight from DB
         })
     df_assets = pd.DataFrame(asset_docs)
     
@@ -460,21 +505,20 @@ def run_simulation():
     # 4. Prepare Scenario
     scenario_name = data.get("scenario_name", "Job Loss")
     
-    scenario_params = {}
-    if scenario_name == "Custom Scenario":
-         # Extract custom parameters from request
-         scenario_params = {
-             "income_impact_factor": float(data.get("income_impact_factor", 1.0)),
-             "duration_months": int(data.get("duration_months", 6)) if data.get("duration_months") else None,
-             "one_time_cost_month": int(data.get("one_time_cost_month", 0)),
-             "one_time_cost_amount": float(data.get("one_time_cost_amount", 0.0)),
-             "recurring_cost_per_month": float(data.get("recurring_cost_per_month", 0.0))
-         }
-    
-    scenario = ScenarioManager.create_scenario(scenario_name, **scenario_params)
+    # Extract common parameters
+    income_impact = float(data.get("income_impact_factor", 0.0))
+    duration = int(data.get("duration_months", 6))
+    one_time_cost = float(data.get("one_time_cost_amount", 0.0))
+
+    scenario = ScenarioManager.create_scenario(
+        scenario_name, 
+        income_impact_factor=income_impact,
+        duration_months=duration,
+        one_time_cost_amount=one_time_cost,
+        one_time_cost_month=1 # Default one-time cost to occur in Month 1
+    )
 
     # 5. Prepare Economic Context
-    # Extract economic parameters if provided in UI (optional feature)
     econ_context = EconomicContext(
         inflation_rate_annual=float(data.get("inflation_rate", 6.0)),
         risk_free_yield_rate_annual=float(data.get("savings_rate", 4.0)),
@@ -483,7 +527,6 @@ def run_simulation():
     
     # Apply market shock if needed
     if econ_context.market_status != "Normal":
-         # We need to re-calculate liquidity with shocked values
          shocked_df = econ_context.apply_market_shock(df_assets)
          total_liquid_assets = AssetManager.get_total_liquid_value(shocked_df, custom_weights)
 
@@ -492,18 +535,16 @@ def run_simulation():
     result = engine.run_prediction(df_txns, total_liquid_assets, scenario)
 
     # 7. Format Response for Frontend
-    # Numpy types (like int64, float64, bool_) are not JSON serializable by Flask's default encoder.
-    # We must explicitly convert them to Python native types.
-    
     response = {
         "survival_months": float(result.deterministic.survival_months),
+        "total_duration": int(duration),
         "is_recovering": bool(result.deterministic.is_recovering),
         "final_assets": float(result.deterministic.final_assets),
         "panic_months": int(result.deterministic.panic_months),
         "rigidity_score": float(result.rigidity_score),
         "forecast_method": str(result.forecast_method),
-        
-        # Charts Data - Ensure lists contain Python floats, not numpy floats
+
+        # Charts Data
         "asset_timeline": [float(x) for x in result.deterministic.asset_timeline],
         "cashflow_timeline": [float(x) for x in result.deterministic.cashflow_timeline],
         "essential_forecast": [float(x) for x in result.essential_forecast_curve],
@@ -614,6 +655,17 @@ def guide():
 def profile():
     user  = current_user()
     uid   = ObjectId(session["user_id"])
+    
+    # NEW: Only show assets that are CURRENTLY in the user's asset collection
+    current_asset_types = get_collection("assets").distinct("asset_type", {"user_id": uid})
+    
+    # Filter the profile weights to match only currently owned asset types
+    lw = user.get("liquidity_weights", {})
+    filtered_lw = {k: v for k, v in lw.items() if k in current_asset_types}
+    
+    # Update the user dictionary object before passing to template (not saving to DB yet)
+    user["liquidity_weights"] = filtered_lw
+
     stats = {
         "txn_count":   get_collection("transactions").count_documents({"user_id": uid}),
         "asset_count": get_collection("assets").count_documents({"user_id": uid}),

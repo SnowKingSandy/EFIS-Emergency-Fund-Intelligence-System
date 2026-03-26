@@ -40,11 +40,7 @@
 
     <div class="weights-editor" id="weights-editor">
       {% set lw = user.liquidity_weights %}
-      {% for asset, default_w in [
-        ('cash', 1.0), ('savings', 1.0), ('fd', 0.8), ('mutual_fund', 0.7),
-        ('stock', 0.7), ('gold', 0.85), ('epf', 0.4), ('ppf', 0.3),
-        ('crypto', 0.6), ('real_estate', 0.2)
-      ] %}
+      {% for asset, weight in lw.items() %}
       <div class="weight-editor-row">
         <label class="weight-label">{{ asset.replace('_', ' ').title() }}</label>
         <input
@@ -52,19 +48,29 @@
           class="slider"
           data-key="{{ asset }}"
           min="0" max="1" step="0.05"
-          value="{{ lw.get(asset, default_w) }}"
+          value="{{ weight }}"
           oninput="updateWeightLabel(this)"
         />
         <span class="weight-editor-val" id="wval-{{ asset }}">
-          {{ "{:.0%}".format(lw.get(asset, default_w)) }}
+          {{ "{:.0%}".format(weight) }}
         </span>
       </div>
       {% endfor %}
+
+      {% if not lw %}
+      <div class="empty-state" style="padding: 20px;">
+        <p class="text-muted">No assets detected. Upload your assets file first to customize weights here.</p>
+      </div>
+      {% endif %}
     </div>
 
+    {% if lw %}
     <div id="weights-msg" style="height:1.5rem"></div>
-    <button class="btn btn--primary" onclick="saveWeights()">Save Weights →</button>
-    <button class="btn btn--ghost" onclick="resetWeights()">Reset to defaults</button>
+    <div class="profile-actions" style="display: flex; gap: 10px; margin-top: 10px;">
+        <button class="btn btn--primary" id="btn-save-weights" onclick="saveWeights()">Save Weights →</button>
+        <button class="btn btn--ghost" id="btn-randomize" onclick="randomizeAndSave()">Randomize & Save</button>
+    </div>
+    {% endif %}
   </div>
 
 </div>
@@ -72,11 +78,6 @@
 
 {% block scripts %}
 <script>
-const DEFAULTS = {
-  cash:1.0, savings:1.0, fd:0.8, mutual_fund:0.7, stock:0.7,
-  gold:0.85, epf:0.4, ppf:0.3, crypto:0.6, real_estate:0.2
-};
-
 function updateWeightLabel(input) {
   const pct = Math.round(+input.value * 100);
   document.getElementById('wval-' + input.dataset.key).textContent = pct + '%';
@@ -91,27 +92,49 @@ function collectWeights() {
 }
 
 async function saveWeights() {
+  const btn = document.getElementById('btn-save-weights');
+  const originalText = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = 'Saving...';
+
   const weights = collectWeights();
-  const res = await fetch('/profile/weights', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({weights})
-  });
-  const data = await res.json();
-  const msg = document.getElementById('weights-msg');
-  msg.textContent = data.saved ? '✓ Saved successfully' : '✗ Save failed';
-  msg.className   = data.saved ? 'text-green' : 'text-red';
-  setTimeout(() => msg.textContent = '', 3000);
+  try {
+      const res = await fetch('/profile/weights', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({weights})
+      });
+      const data = await res.json();
+      const msg = document.getElementById('weights-msg');
+      msg.textContent = data.saved ? '✓ Saved successfully' : '✗ Save failed';
+      msg.className   = data.saved ? 'text-green' : 'text-red';
+      setTimeout(() => msg.textContent = '', 3000);
+  } catch (e) {
+      alert("Error saving: " + e.message);
+  } finally {
+      btn.disabled = false;
+      btn.innerHTML = originalText;
+  }
 }
 
-function resetWeights() {
+async function randomizeAndSave() {
+  const btn = document.getElementById('btn-randomize');
+  const originalText = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = 'Randomizing...';
+
+  // 1. Update UI sliders locally
   document.querySelectorAll('#weights-editor input[type=range]').forEach(inp => {
-    const def = DEFAULTS[inp.dataset.key];
-    if (def !== undefined) {
-      inp.value = def;
-      updateWeightLabel(inp);
-    }
+    const randomVal = (Math.floor(Math.random() * 19) + 2) * 0.05;
+    inp.value = randomVal.toFixed(2);
+    updateWeightLabel(inp);
   });
+
+  // 2. Immediately trigger save
+  await saveWeights();
+
+  btn.disabled = false;
+  btn.innerHTML = originalText;
 }
 </script>
 {% endblock %}
