@@ -48,7 +48,7 @@ sudo systemctl start mongod && sudo systemctl enable mongod
 Ollama runs Llama 3.1 locally. Without it, the AI Advisor uses a rule-based fallback.
  
 ### Windows / macOS
-Download the installer from mongosh and run it.
+Download the installer from https://ollama.com/download and run it.
  
 ### Linux
 ```bash
