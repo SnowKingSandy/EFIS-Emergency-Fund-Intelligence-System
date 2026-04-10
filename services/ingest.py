@@ -78,10 +78,22 @@ def parse_assets_csv(file_bytes: bytes) -> Tuple[list, list]:
     for i, row in df.iterrows():
         try:
             value = float(str(row["value"]).replace(",", "").replace("₹", ""))
+            
+            # Check for optional weight column in the CSV
+            weight = row.get("weight", row.get("liquidity", None))
+            if weight is not None:
+                try:
+                    weight = float(str(weight).replace("%", ""))
+                    if weight > 1: # Assuming it's percentage if > 1
+                         weight /= 100
+                except (ValueError, TypeError):
+                    weight = None
+
             records.append({
                 "asset_type": str(row["asset_type"]).strip().lower(),
                 "value":      abs(value),
                 "label":      str(row.get("label", row.get("name", ""))).strip(),
+                "weight":     weight
             })
         except Exception as e:
             errors.append(f"Row {i+2}: {e}")

@@ -114,7 +114,7 @@
         <div class="sim-results-grid">
             <!-- Survival Score -->
             <div class="sim-metric-box">
-                <span class="sim-metric-label">Survival Duration</span>
+                <span class="sim-metric-label">Survival Outcome</span>
                 <span class="sim-metric-value text-primary" id="res-survival">--</span>
                 <div class="sim-verdict-badge" id="res-verdict">--</div>
             </div>
@@ -153,7 +153,7 @@
             </div>
             <div class="sim-card">
                 <div class="sim-card-header">
-                    <h5>Forecast vs Reality</h5>
+                    <h5>Monthly Cashflow Timeline</h5>
                 </div>
                 <div class="sim-chart-container">
                      <canvas id="chart-cashflow"></canvas>
@@ -264,11 +264,12 @@
     function renderResults(data) {
         document.getElementById('results-area').style.display = 'block';
 
-        // 1. Text Metrics
-        const surv = data.survival_months >= 60 ? "60+" : data.survival_months.toFixed(1);
-        document.getElementById('res-survival').innerText = surv + " Mo";
+        // 1. Text Metrics - "X / Y" survival display
+        const x = data.survival_months;
+        const y = data.total_duration;
+        document.getElementById('res-survival').innerText = `${x.toFixed(0)} / ${y} Mo`;
 
-        const verdict = data.survival_months > 12 ? "Excellent" : (data.survival_months > 6 ? "Good" : "Critical");
+        const verdict = x >= y ? "Excellent" : (x > y/2 ? "Good" : "Critical");
         const vBadge = document.getElementById('res-verdict');
         vBadge.innerText = verdict;
         vBadge.className = `sim-verdict-badge bg-${verdict === 'Critical' ? 'danger' : (verdict === 'Good' ? 'warning' : 'success')}`;
@@ -284,7 +285,7 @@
 
         // Difficulty Logic for Insight
         let difficulty = "manageable";
-        if(data.survival_months < 6) difficulty = "highly risky";
+        if(x < y) difficulty = "highly risky";
         else if(data.rigidity_score > 70) difficulty = "challenging due to high fixed costs";
 
         document.getElementById('res-difficulty').innerText = difficulty;
@@ -301,7 +302,8 @@
         const ctxW = document.getElementById('chart-wealth').getContext('2d');
         if(wealthChart) wealthChart.destroy();
 
-        const labels = Array.from({length: data.asset_timeline.length}, (_, i) => `Month ${i}`);
+        // Create labels starting from Month 0 up to sim limit
+        const labels = Array.from({length: data.asset_timeline.length}, (_, i) => `Mo ${i}`);
 
         wealthChart = new Chart(ctxW, {
             type: 'line',
@@ -311,7 +313,7 @@
                     {
                         label: 'Median Path',
                         data: data.mc_p50_timeline,
-                        borderColor: '#58a6ff', // Accent Blue
+                        borderColor: '#58a6ff',
                         backgroundColor: '#58a6ff',
                         borderWidth: 2,
                         pointRadius: 0,
@@ -321,7 +323,7 @@
                     {
                         label: 'Optimistic (90th %)',
                         data: data.mc_p90_timeline,
-                        borderColor: '#3fb950', // Green
+                        borderColor: '#3fb950',
                         backgroundColor: '#3fb950',
                         borderWidth: 1,
                         borderDash: [5, 5],
@@ -332,12 +334,12 @@
                     {
                         label: 'Pessimistic (10th %)',
                         data: data.mc_p10_timeline,
-                        borderColor: '#f85149', // Red
-                        backgroundColor: 'rgba(248, 81, 73, 0.1)', // Red tint
+                        borderColor: '#f85149',
+                        backgroundColor: 'rgba(248, 81, 73, 0.1)',
                         borderWidth: 1,
                         borderDash: [5, 5],
                         pointRadius: 0,
-                        fill: '-1', // Fill to previous dataset (create band)
+                        fill: '-1',
                         tension: 0.2
                     }
                 ]
@@ -385,15 +387,18 @@
         const ctxC = document.getElementById('chart-cashflow').getContext('2d');
         if(cashflowChart) cashflowChart.destroy();
 
+        // Sync cashflow labels with Mo 1..N (excluding Month 0 starting point)
+        const flowLabels = labels.slice(1);
+
         cashflowChart = new Chart(ctxC, {
             type: 'bar',
             data: {
-                labels: labels.slice(0, 12), // Show first 12 months only for clarity
+                labels: flowLabels,
                 datasets: [
                     {
                         label: 'Net Cashflow',
-                        data: data.cashflow_timeline.slice(0, 12),
-                        backgroundColor: data.cashflow_timeline.slice(0, 12).map(v => v >= 0 ? '#3fb950' : '#f85149'),
+                        data: data.cashflow_timeline,
+                        backgroundColor: data.cashflow_timeline.map(v => v >= 0 ? '#3fb950' : '#f85149'),
                         borderRadius: 4
                     }
                 ]

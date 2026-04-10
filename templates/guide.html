@@ -12,14 +12,14 @@
     <a href="#rigidity"   class="toc-link">Rigidity Score</a>
     <a href="#volatility" class="toc-link">Expense Volatility</a>
     <a href="#strategies" class="toc-link">Improvement Strategies</a>
-    <a href="#weights"    class="toc-link">Asset Weights</a>
+    <a href="#weights"    class="toc-link">Standard Weights</a>
   </nav>
 
   <article class="guide-body">
 
     <div class="guide-hero">
       <h1>Understanding Your Emergency Fund</h1>
-      <p>EFIS uses three core metrics to evaluate your financial resilience.
+      <p>EFIS uses core metrics to evaluate your financial resilience.
          Here's what they mean and how to improve them.</p>
     </div>
 
@@ -82,7 +82,7 @@
         </div>
       </div>
 
-      <p>Each asset type has a weight reflecting how quickly and easily it converts to cash without significant loss:</p>
+      <p>The following table shows standard financial benchmarks for asset liquidity. Note that EFIS allows you to assign your own weights regardless of these standards:</p>
 
       <div class="weight-table">
         {% set weights = [
@@ -184,20 +184,20 @@
       <div class="strategy-grid">
         <div class="strategy-card">
           <h4>↑ Increase Survival Duration</h4>
-          <p>Move a portion of illiquid assets (FDs, stocks) into a high-yield savings account.
-             Even a ₹1L shift can add weeks to your survival window. Alternatively, reduce your
+          <p>Move a portion of illiquid assets into a high-yield savings account.
+             Even a small shift can add weeks to your survival window. Alternatively, reduce your
              average essential monthly expense by renegotiating rent or switching providers.</p>
         </div>
         <div class="strategy-card">
           <h4>◈ Improve Liquidity Score</h4>
           <p>The fastest way is to build a dedicated emergency savings account with 2–3 months
-             of expenses. Over time, shift EPF/PPF allocations to more accessible instruments.
-             Avoid locking fresh savings into real estate.</p>
+             of expenses. Avoid locking fresh savings into long-term investments like real estate
+             if your emergency fund is incomplete.</p>
         </div>
         <div class="strategy-card">
           <h4>◎ Reduce Rigidity</h4>
           <p>Review your fixed expenses quarterly. Can you negotiate rent? Switch to a cheaper
-             phone plan? Combine car trips to reduce fuel? Reducing each essential cost by 5–10%
+             phone plan? Reducing each essential cost by 5–10%
              directly improves both your rigidity score and survival duration.</p>
         </div>
         <div class="strategy-card">
@@ -211,11 +211,11 @@
 
     <!-- ── Liquidity weights table ───────────────────────────────────────── -->
     <section class="guide-section" id="weights">
-      <h2>Customising Asset Weights</h2>
-      <p>EFIS uses sensible defaults, but you can override the liquidity weight for each asset type
-         in your <a href="{{ url_for('profile') }}">Profile → Liquidity Weights</a> settings.
-         For example, if your FD has a penalty-free premature withdrawal clause, you might set its
-         weight to 1.0.</p>
+      <h2>Understanding Asset Weights</h2>
+      <p>In financial planning, different assets are assigned weights based on their liquidity.
+         While the industry standards shown above are useful benchmarks, your personal
+         circumstances might differ. EFIS allows you to customize these weights in your settings
+         to reflect your true financial reality.</p>
     </section>
 
   </article>

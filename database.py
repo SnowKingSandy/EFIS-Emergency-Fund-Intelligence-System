@@ -54,12 +54,8 @@ def make_user(username: str, email: str, password_hash: str) -> dict:
         "password_hash": password_hash,
         "created_at":    datetime.now(timezone.utc),
         # Per-user overridable weights (editable in Settings page)
-        "liquidity_weights": {
-            "cash": 1.0, "savings": 1.0, "fd": 0.8,
-            "mutual_fund": 0.7, "stock": 0.7,
-            "gold": 0.85, "epf": 0.4, "ppf": 0.3,
-            "crypto": 0.6, "real_estate": 0.2,
-        },
+        # Starting with an empty dict, weights will be added dynamically.
+        "liquidity_weights": {},
         "rigidity_rules": {
             "rent": "essential", "food": "essential",
             "fuel": "essential",  "utilities": "essential",
@@ -83,12 +79,13 @@ def make_transaction(user_id, date: str, amount: float,
     }
 
 
-def make_asset(user_id, asset_type: str, value: float, label: str = "") -> dict:
+def make_asset(user_id, asset_type: str, value: float, label: str = "", weight: float = None) -> dict:
     return {
         "user_id":    ObjectId(user_id) if isinstance(user_id, str) else user_id,
         "asset_type": asset_type.strip().lower(),
         "value":      float(value),
         "label":      label,
+        "weight":     weight, # Optional weight provided during upload
         "created_at": datetime.now(timezone.utc),
     }
 

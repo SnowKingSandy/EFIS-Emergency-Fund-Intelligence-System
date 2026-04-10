@@ -1,7 +1,7 @@
 """
 services/math_engine.py — The EFIS Math Engine.
 
-Ported directly from the EFSS expense_analyzer.py and app.py logic.
+Ported directly from the EFIS expense_analyzer.py and app.py logic.
 All calculations are pure Python/Pandas — no LLM involved.
 
 Public API:
@@ -16,12 +16,8 @@ import numpy as np
 
 # ── Default config (mirrors EFSS defaults) ────────────────────────────────────
 
-DEFAULT_LIQUIDITY_WEIGHTS = {
-    "cash": 1.0, "savings": 1.0, "fd": 0.8,
-    "mutual_fund": 0.7, "stock": 0.7,
-    "gold": 0.85, "epf": 0.4, "ppf": 0.3,
-    "crypto": 0.6, "real_estate": 0.2,
-}
+# DEFAULT_LIQUIDITY_WEIGHTS removed as per user request.
+# Weights are now dynamically assigned or user-defined.
 
 DEFAULT_RIGIDITY_RULES = {
     "rent": "essential", "food": "essential",
@@ -56,8 +52,8 @@ def format_inr(value: float) -> str:
 # ── Core computation ──────────────────────────────────────────────────────────
 
 def compute_metrics(
-    transactions: List[dict],
-    assets: List[dict],
+    transactions: list[dict],
+    assets: list[dict],
     liquidity_weights: dict | None = None,
     rigidity_rules: dict | None = None,
 ) -> dict:
@@ -67,8 +63,8 @@ def compute_metrics(
     Args:
         transactions: List of transaction dicts with keys:
                       date, amount (positive float), category, type (income|expense)
-        assets:       List of asset dicts with keys: asset_type, value
-        liquidity_weights: Override map {asset_type -> 0.0..1.0}
+        assets:       List of asset dicts with keys: asset_type, value, weight (optional)
+        liquidity_weights: User's custom liquidity weights from their profile.
         rigidity_rules:    Override map {category -> 'essential'|'flexible'}
 
     Returns:
@@ -82,7 +78,9 @@ def compute_metrics(
           category_breakdown,       # list of {category, amount, pct, rigidity} for charts
           asset_breakdown,          # list of {asset_type, value, liquid, illiquid, weight}
     """
-    weights = {**DEFAULT_LIQUIDITY_WEIGHTS, **(liquidity_weights or {})}
+    # 'weights' here will be the user's custom weights from their profile
+    # We no longer merge with a hardcoded DEFAULT_LIQUIDITY_WEIGHTS
+    weights = liquidity_weights or {}
     rules   = {**DEFAULT_RIGIDITY_RULES,    **(rigidity_rules or {})}
 
     # ── Handle empty data gracefully ─────────────────────────────────────────
@@ -91,7 +89,7 @@ def compute_metrics(
 
     # ── Build DataFrames ─────────────────────────────────────────────────────
     txn_df   = _build_txn_df(transactions   or [])
-    asset_df = _build_asset_df(assets or [], weights)
+    asset_df = _build_asset_df(assets or [], weights) # Pass user's weights here
 
     # ── Expense analysis ─────────────────────────────────────────────────────
     expense_df = txn_df[txn_df["type"] == "expense"].copy()
@@ -264,17 +262,30 @@ def _build_txn_df(transactions: list) -> pd.DataFrame:
     return df
 
 
-def _build_asset_df(assets: list, weights: dict) -> pd.DataFrame:
+def _build_asset_df(assets: list, user_liquidity_weights: dict) -> pd.DataFrame:
     if not assets:
         return pd.DataFrame(columns=["asset_type", "value", "weight", "liquid_value", "illiquid_value"])
     df = pd.DataFrame(assets)
     for col in ["asset_type", "value"]:
         if col not in df.columns:
             df[col] = "" if col == "asset_type" else 0.0
-    df = df[["asset_type", "value"]].copy()
+    
+    # Ensure "weight" column exists even if not in MongoDB docs
+    if "weight" not in df.columns:
+        df["weight"] = None
+
+    df = df[["asset_type", "value", "weight"]].copy()
     df["asset_type"] = df["asset_type"].astype(str).str.lower().str.strip()
     df["value"]      = pd.to_numeric(df["value"], errors="coerce").fillna(0.0)
-    df["weight"]     = df["asset_type"].map(weights).fillna(DEFAULT_UNKNOWN_LIQUIDITY)
+    
+    # Priority: 1. weight from asset doc, 2. weight from user_liquidity_weights, 3. fallback
+    def get_final_weight(row):
+        if "weight" in row and not pd.isna(row["weight"]) and row["weight"] is not None:
+            return float(row["weight"])
+        # Use the user's custom weights for this asset type if available
+        return user_liquidity_weights.get(row["asset_type"], DEFAULT_UNKNOWN_LIQUIDITY)
+
+    df["weight"] = df.apply(get_final_weight, axis=1)
     df["liquid_value"]   = df["value"] * df["weight"]
     df["illiquid_value"] = df["value"] - df["liquid_value"]
     return df
