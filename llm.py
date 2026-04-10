@@ -45,9 +45,23 @@ except Exception as e:
 try:
     from ollama import Client as OllamaClient
     _ollama = OllamaClient(host=OLLAMA_BASE_URL)
-    _ollama.list()  # connectivity check
+
+    # Check the server is reachable AND the specific model is pulled locally.
+    # _ollama.list() only proves the server is up — it does NOT mean the model exists.
+    # A missing model causes a 404 at inference time, which is exactly the bug.
+    available_models = _ollama.list()  # returns a ListResponse with a 'models' attribute
+    model_names = [m.model for m in available_models.models]
+    # Ollama appends ":latest" to untagged model names, so check both forms
+    model_tag = OLLAMA_MODEL if ":" in OLLAMA_MODEL else f"{OLLAMA_MODEL}:latest"
+    if OLLAMA_MODEL not in model_names and model_tag not in model_names:
+        raise RuntimeError(
+            f"Model '{OLLAMA_MODEL}' is not pulled. "
+            f"Run: ollama pull {OLLAMA_MODEL}\n"
+            f"Available models: {model_names}"
+        )
+
     _llm_available = True
-    print(f"[LLM] Ollama connected at {OLLAMA_BASE_URL}, model={OLLAMA_MODEL}")
+    print(f"[LLM] Ollama connected at {OLLAMA_BASE_URL}, model={OLLAMA_MODEL} ✓")
 except Exception as e:
     print(f"[LLM] Ollama not available: {e}  → using template fallback")
     _ollama = None
@@ -103,12 +117,23 @@ def retrieve_context(query: str, top_k: int = 3) -> str:
 
 # ── Prompt builder ────────────────────────────────────────────────────────────
 
-def _build_system_prompt(query_type: str, metrics: dict, rag_context: str) -> str:
+def _build_system_prompt(
+    query_type: str,
+    metrics: dict,
+    rag_context: str,
+    user_liquidity_weights: dict = None,
+    user_rigidity_rules: dict = None,
+) -> str:
     """
     Phase 2 — The Bridge:
-    Inject live user metrics so the LLM can 'see' actual numbers.
+    Inject live user metrics AND their custom settings so the LLM can 'see'
+    actual numbers and understand why they look the way they do.
     """
-    from services.math_engine import format_inr
+    # Import at module level is safer; math_engine lives at root OR services/
+    try:
+        from math_engine import format_inr
+    except ImportError:
+        from services.math_engine import format_inr
 
     survival    = metrics.get("survival_months", 0)
     liquidity   = metrics.get("liquidity_score", 0)
@@ -116,16 +141,40 @@ def _build_system_prompt(query_type: str, metrics: dict, rag_context: str) -> st
     avg_expense = metrics.get("avg_monthly_expense", 0)
     avg_income  = metrics.get("avg_monthly_income", 0)
     liquid_val  = metrics.get("total_liquid_value", 0)
+    volatility  = metrics.get("expense_volatility", 0)
 
     metrics_block = f"""
 USER'S CURRENT FINANCIAL SNAPSHOT (computed by the EFIS math engine — treat as ground truth):
-  • Survival Duration:     {survival} months
-  • Liquidity Score:       {liquidity}%  (liquid assets / total assets)
-  • Rigidity Score:        {rigidity}%   (essential expenses / total expenses)
-  • Avg Monthly Expense:   {format_inr(avg_expense)}
-  • Avg Monthly Income:    {format_inr(avg_income)}
-  • Total Liquid Assets:   {format_inr(liquid_val)}
+  • Survival Duration:       {survival} months
+  • Liquidity Score:         {liquidity}%  (liquid assets / total assets)
+  • Rigidity Score:          {rigidity}%   (essential expenses / total expenses)
+  • Expense Volatility:      {volatility}%
+  • Avg Monthly Expense:     {format_inr(avg_expense)}
+  • Avg Monthly Income:      {format_inr(avg_income)}
+  • Total Liquid Assets:     {format_inr(liquid_val)}
 """
+
+    # ── Inject user's custom settings so the LLM understands WHY numbers look as they do ──
+    settings_lines = []
+
+    if user_liquidity_weights:
+        weights_str = ", ".join(
+            f"{k}={int(float(v)*100)}%" for k, v in user_liquidity_weights.items()
+        )
+        settings_lines.append(f"  • Custom asset liquidity weights: {weights_str}")
+
+    if user_rigidity_rules:
+        essential = [k for k, v in user_rigidity_rules.items() if v == "essential"]
+        flexible  = [k for k, v in user_rigidity_rules.items() if v == "flexible"]
+        if essential:
+            settings_lines.append(f"  • Essential expense categories: {', '.join(essential)}")
+        if flexible:
+            settings_lines.append(f"  • Flexible expense categories: {', '.join(flexible)}")
+
+    settings_block = ""
+    if settings_lines:
+        settings_block = "\nUSER'S CUSTOM SETTINGS (these directly influence the metrics above):\n"
+        settings_block += "\n".join(settings_lines) + "\n"
 
     rag_block = f"""
 RELEVANT FINANCIAL KNOWLEDGE (use naturally, do not quote verbatim):
@@ -143,6 +192,8 @@ RELEVANT FINANCIAL KNOWLEDGE (use naturally, do not quote verbatim):
             "The user is asking for advice or strategy. "
             "Use the financial knowledge context when relevant. "
             "Reference the user's specific numbers to personalise your advice. "
+            "If the user recently changed a weight or classification setting, "
+            "acknowledge how that setting affects their score. "
             "Give 2-3 clear, actionable recommendations."
         )
 
@@ -156,19 +207,27 @@ Rules:
 - Keep answers under 150 words unless the question genuinely needs more.
 - Do not give investment advice or predict markets.
 - If a question is completely unrelated to personal finance, say so politely.
-{metrics_block}{rag_block}"""
+{metrics_block}{settings_block}{rag_block}"""
 
 
 # ── Main LLM call ─────────────────────────────────────────────────────────────
 
-def query_llm(question: str, metrics: dict, chat_history: list = None) -> tuple[str, str]:
+def query_llm(
+    question: str,
+    metrics: dict,
+    chat_history: list = None,
+    user_liquidity_weights: dict = None,
+    user_rigidity_rules: dict = None,
+) -> tuple[str, str]:
     """
     Query the EFIS AI advisor.
 
     Args:
-        question:     User's raw question.
-        metrics:      Output of math_engine.compute_metrics() for this user.
-        chat_history: List of {"role": ..., "content": ...} prior messages.
+        question:               User's raw question.
+        metrics:                Output of math_engine.compute_metrics() for this user.
+        chat_history:           List of {"role": ..., "content": ...} prior messages.
+        user_liquidity_weights: User's custom asset weights (from their profile).
+        user_rigidity_rules:    User's custom rigidity rules (from their profile).
 
     Returns:
         (answer_text, query_type)  where query_type is "quantitative"|"qualitative"
@@ -178,7 +237,13 @@ def query_llm(question: str, metrics: dict, chat_history: list = None) -> tuple[
     # Only retrieve RAG context for qualitative questions
     rag_context = retrieve_context(question) if query_type == "qualitative" else ""
 
-    system_prompt = _build_system_prompt(query_type, metrics, rag_context)
+    system_prompt = _build_system_prompt(
+        query_type,
+        metrics,
+        rag_context,
+        user_liquidity_weights=user_liquidity_weights,
+        user_rigidity_rules=user_rigidity_rules,
+    )
 
     # Build message history
     messages = [{"role": "system", "content": system_prompt}]

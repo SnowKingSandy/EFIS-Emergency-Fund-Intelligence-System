@@ -604,6 +604,11 @@ def chat_send():
     uid      = ObjectId(session["user_id"])
     metrics  = _get_user_metrics()
 
+    # Fetch the user's custom settings so the LLM knows WHY the metrics look as they do
+    user = get_collection("users").find_one({"_id": uid})
+    user_liquidity_weights = user.get("liquidity_weights") if user else None
+    user_rigidity_rules    = user.get("rigidity_rules")    if user else None
+
     # Fetch last 6 chat messages for rolling context
     raw_history = list(get_collection("chats").find(
         {"user_id": uid}, sort=[("timestamp", -1)], limit=6
@@ -616,8 +621,14 @@ def chat_send():
         make_chat(uid, "user", question)
     )
 
-    # Query LLM
-    answer, query_type = query_llm(question, metrics, chat_history)
+    # Query LLM — pass user settings so it can reason about custom weights/rules
+    answer, query_type = query_llm(
+        question,
+        metrics,
+        chat_history,
+        user_liquidity_weights=user_liquidity_weights,
+        user_rigidity_rules=user_rigidity_rules,
+    )
 
     # Save assistant response with metrics snapshot
     get_collection("chats").insert_one(
