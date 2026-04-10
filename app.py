@@ -33,8 +33,7 @@ Route map:
 
 from flask import (
     Flask, render_template, request, jsonify,
-    session, redirect, url_for, flash
-)
+    session, redirect, url_for, flash)
 from flask_cors import CORS
 from functools import wraps
 from bson import ObjectId
