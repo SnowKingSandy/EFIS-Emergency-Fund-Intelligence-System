@@ -44,7 +44,7 @@ except Exception as e:
 
 try:
     from ollama import Client as OllamaClient
-    _ollama = OllamaClient(host=OLLAMA_BASE_URL)
+    _ollama = OllamaClient(host=OLLAMA_BASE_URL, timeout=10)
 
     # Check the server is reachable AND the specific model is pulled locally.
     # _ollama.list() only proves the server is up — it does NOT mean the model exists.
@@ -61,9 +61,9 @@ try:
         )
 
     _llm_available = True
-    print(f"[LLM] Ollama connected at {OLLAMA_BASE_URL}, model={OLLAMA_MODEL} ✓")
+    print(f"[LLM] Ollama connected at {OLLAMA_BASE_URL}, model={OLLAMA_MODEL} [OK]")
 except Exception as e:
-    print(f"[LLM] Ollama not available: {e}  → using template fallback")
+    print(f"[LLM] Ollama not available: {e}  -> using template fallback")
     _ollama = None
     _llm_available = False
 

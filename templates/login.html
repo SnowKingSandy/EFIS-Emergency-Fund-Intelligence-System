@@ -17,6 +17,7 @@
     {% endwith %}
 
     <form class="auth-form" method="POST" action="{{ url_for('login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <div class="form-field">
         <label>Username</label>
         <input type="text" name="username" placeholder="your_username" required autocomplete="username" />

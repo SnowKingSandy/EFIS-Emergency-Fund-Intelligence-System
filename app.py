@@ -31,12 +31,16 @@ Route map:
   GET  /api/metrics     → return current metrics as JSON (for chart refresh)
 """
 
+import os
+import secrets
 from flask import (
     Flask, render_template, request, jsonify,
-    session, redirect, url_for, flash)
+    session, redirect, url_for, flash
+)
 from flask_cors import CORS
 from functools import wraps
 from bson import ObjectId
+from bson.errors import InvalidId
 import bcrypt
 import pandas as pd
 import numpy as np
@@ -61,8 +65,65 @@ from services.asset_manager import AssetManager
 # ── App setup ─────────────────────────────────────────────────────────────────
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
-app.secret_key = __import__("os").getenv("SECRET_KEY", "efis-dev-secret-change-in-prod")
+
+# Environment & Secret Key Configuration
+IS_PROD = os.getenv("FLASK_ENV") == "production"
+
+secret_key = os.getenv("SECRET_KEY")
+if not secret_key:
+    if IS_PROD:
+        raise RuntimeError("SECRET_KEY environment variable is required in production environment.")
+    secret_key = "efis-dev-secret-change-in-prod"
+
+app.secret_key = secret_key
+
+# 1. Upload Size Limit (16 MB)
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
+
+# 4. Session Cookie Security Configuration
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+if IS_PROD:
+    app.config["SESSION_COOKIE_SECURE"] = True
+else:
+    app.config["SESSION_COOKIE_SECURE"] = False
+
 CORS(app)
+
+# 7. CSRF Protection Implementation
+def generate_csrf_token():
+    if "_csrf_token" not in session:
+        session["_csrf_token"] = secrets.token_hex(16)
+    return session["_csrf_token"]
+
+app.jinja_env.globals["csrf_token"] = generate_csrf_token
+
+@app.before_request
+def validate_csrf():
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+        # Exempt routes if needed (none required here)
+        sent_token = request.headers.get("X-CSRFToken") or request.form.get("csrf_token")
+        expected_token = session.get("_csrf_token")
+        if not expected_token or not sent_token or not secrets.compare_digest(sent_token, expected_token):
+            if request.is_json or request.path.startswith("/api/") or request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.headers.get("Accept", "").find("application/json") != -1:
+                return jsonify({"error": "CSRF token validation failed"}), 400
+            flash("Session expired or invalid CSRF token. Please try again.", "error")
+            return redirect(request.referrer or url_for("login"))
+
+# 8. Error Handlers (413 Payload Too Large & 6. Invalid ObjectId)
+@app.errorhandler(413)
+def request_entity_too_large(error):
+    if request.is_json or request.path.startswith("/upload/") or request.headers.get("Accept", "").find("application/json") != -1:
+        return jsonify({"error": "File size exceeds maximum limit of 16MB"}), 413
+    flash("File size exceeds maximum limit of 16MB.", "error")
+    return redirect(request.referrer or url_for("upload"))
+
+@app.errorhandler(InvalidId)
+def handle_invalid_object_id(error):
+    if request.is_json or request.path.startswith("/data/") or request.headers.get("Accept", "").find("application/json") != -1:
+        return jsonify({"error": "Invalid ID format provided"}), 400
+    flash("Invalid request identifier format.", "error")
+    return redirect(request.referrer or url_for("dashboard")), 400
 
 # ── Startup ───────────────────────────────────────────────────────────────────
 
@@ -270,10 +331,10 @@ def save_uploaded():
             try:
                 asset_type = str(r["asset_type"]).strip().lower()
                 
-                # Use uploaded weight, or a RANDOM weight if none provided
+                # Use uploaded weight, or a deterministic 0.5 fallback if none provided
                 weight = r.get("weight")
                 if weight is None:
-                    weight = round(random.uniform(0.1, 1.0), 2)
+                    weight = 0.5
                 
                 new_lw[asset_type] = weight # Add to the new weight map
                 
@@ -341,10 +402,15 @@ def delete_record():
     if coll not in ("transactions", "assets"):
         return jsonify({"error": "Invalid collection"}), 400
 
+    try:
+        oid = ObjectId(doc_id)
+    except (InvalidId, TypeError, ValueError):
+        return jsonify({"error": "Invalid ID format"}), 400
+
     # If deleting an asset, we should also consider removing its weight from the user profile 
     # to keep the Profile tab clean.
     if coll == "assets":
-        asset = get_collection("assets").find_one({"_id": ObjectId(doc_id)})
+        asset = get_collection("assets").find_one({"_id": oid})
         if asset:
             asset_type = asset.get("asset_type")
             # Only remove if no other assets of this type exist for this user
@@ -353,7 +419,7 @@ def delete_record():
                 get_collection("users").update_one({"_id": uid}, {"$unset": {f"liquidity_weights.{asset_type}": ""}})
 
     result = get_collection(coll).delete_one(
-        {"_id": ObjectId(doc_id), "user_id": uid}
+        {"_id": oid, "user_id": uid}
     )
     return jsonify({"deleted": result.deleted_count})
 
@@ -389,10 +455,10 @@ def add_asset():
     lw = user.get("liquidity_weights", {})
     asset_type = str(d["asset_type"]).strip().lower()
     
-    # Random fallback if weight not provided
+    # Deterministic fallback (0.5) if weight not provided
     weight = d.get("weight")
     if weight is None:
-        weight = round(random.uniform(0.1, 1.0), 2)
+        weight = 0.5
         lw[asset_type] = weight
         get_collection("users").update_one({"_id": uid}, {"$set": {"liquidity_weights": lw}})
 

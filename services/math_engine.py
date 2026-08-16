@@ -278,12 +278,14 @@ def _build_asset_df(assets: list, user_liquidity_weights: dict) -> pd.DataFrame:
     df["asset_type"] = df["asset_type"].astype(str).str.lower().str.strip()
     df["value"]      = pd.to_numeric(df["value"], errors="coerce").fillna(0.0)
     
-    # Priority: 1. weight from asset doc, 2. weight from user_liquidity_weights, 3. fallback
+    # Priority: 1. weight from user_liquidity_weights, 2. weight from asset doc, 3. fallback
     def get_final_weight(row):
+        asset_type = row["asset_type"]
+        if user_liquidity_weights and asset_type in user_liquidity_weights:
+            return float(user_liquidity_weights[asset_type])
         if "weight" in row and not pd.isna(row["weight"]) and row["weight"] is not None:
             return float(row["weight"])
-        # Use the user's custom weights for this asset type if available
-        return user_liquidity_weights.get(row["asset_type"], DEFAULT_UNKNOWN_LIQUIDITY)
+        return DEFAULT_UNKNOWN_LIQUIDITY
 
     df["weight"] = df.apply(get_final_weight, axis=1)
     df["liquid_value"]   = df["value"] * df["weight"]

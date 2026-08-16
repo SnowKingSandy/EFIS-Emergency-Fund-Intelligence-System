@@ -17,8 +17,15 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/")
-DB_NAME   = os.getenv("DB_NAME", "efis")
+IS_PROD = os.getenv("FLASK_ENV") == "production"
+
+MONGO_URI = os.getenv("MONGO_URI")
+if not MONGO_URI:
+    if IS_PROD:
+        raise RuntimeError("MONGO_URI environment variable is required in production environment.")
+    MONGO_URI = "mongodb://localhost:27017/"
+
+DB_NAME = os.getenv("DB_NAME", "efis")
 
 _client = None
 

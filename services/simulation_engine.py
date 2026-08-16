@@ -143,16 +143,28 @@ def simulate_scenario(
         survival_months = float(scenario.duration_months if scenario.duration_months else sim_limit)
     else:
         survival_months = min(survival_months, float(scenario.duration_months if scenario.duration_months else sim_limit))
-        
-    positive_cashflow_at_end = monthly_net_cashflow_timeline[-1] > 0 if monthly_net_cashflow_timeline else False
-    is_recovering = (current_liquid_assets > 0) and positive_cashflow_at_end
+
+    # Projected ending balance and final-state metrics must reflect Mo N (end of
+    # configured duration), not Mo N+1 (the extra look-ahead month).
+    # asset_timeline[0] = Mo0 (initial), asset_timeline[N] = Mo N.
+    # When duration_months is set, sim_limit = N+1, so the timeline has N+2 entries.
+    # Use asset_timeline[-2] to get Mo N; fall back to [-1] for indefinite scenarios.
+    if scenario.duration_months is not None and len(monthly_liquid_assets_timeline) >= 2:
+        final_assets_at_duration = monthly_liquid_assets_timeline[-2]
+        # cashflow_timeline[N-1] = net cashflow for Mo N (0-indexed)
+        positive_cashflow_at_end = monthly_net_cashflow_timeline[-2] > 0 if len(monthly_net_cashflow_timeline) >= 2 else False
+    else:
+        final_assets_at_duration = current_liquid_assets
+        positive_cashflow_at_end = monthly_net_cashflow_timeline[-1] > 0 if monthly_net_cashflow_timeline else False
+
+    is_recovering = (final_assets_at_duration > 0) and positive_cashflow_at_end
 
     return SimulationResult(
         survival_months=survival_months,
-        is_fully_funded=(current_liquid_assets > 0),
+        is_fully_funded=(final_assets_at_duration > 0),
         is_recovering=is_recovering,
-        final_assets=current_liquid_assets,
-        asset_timeline=monthly_liquid_assets_timeline,
+        final_assets=final_assets_at_duration,
+        asset_timeline=monthly_liquid_assets_timeline,   # full timeline incl. Mo N+1 for charts
         cashflow_timeline=monthly_net_cashflow_timeline,
         panic_months=panic_months_count
     )

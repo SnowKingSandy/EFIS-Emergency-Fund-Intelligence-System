@@ -1,6 +1,42 @@
-/**
- * app.js — EFIS global frontend utilities
- */
+// ── Global CSRF fetch interceptor (Same-origin only) ─────────────────────────
+const _originalFetch = window.fetch;
+window.fetch = function(url, options = {}) {
+  options = options || {};
+  const method = (options.method || 'GET').toUpperCase();
+  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) {
+    // Check if destination is same-origin
+    let isSameOrigin = false;
+    try {
+      // Resolve relative or absolute URL against window.location.origin
+      const reqUrl = new URL(typeof url === 'string' ? url : (url && url.url ? url.url : url), window.location.origin);
+      isSameOrigin = (reqUrl.origin === window.location.origin);
+    } catch (_) {
+      isSameOrigin = false;
+    }
+
+    if (isSameOrigin) {
+      options.headers = options.headers || {};
+      const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+      const token = csrfMeta ? csrfMeta.getAttribute('content') : '';
+      if (token) {
+        if (options.headers instanceof Headers) {
+          if (!options.headers.has('X-CSRFToken')) {
+            options.headers.append('X-CSRFToken', token);
+          }
+        } else if (Array.isArray(options.headers)) {
+          if (!options.headers.some(([k]) => k.toLowerCase() === 'x-csrftoken')) {
+            options.headers.push(['X-CSRFToken', token]);
+          }
+        } else {
+          if (!Object.keys(options.headers).some(k => k.toLowerCase() === 'x-csrftoken')) {
+            options.headers['X-CSRFToken'] = token;
+          }
+        }
+      }
+    }
+  }
+  return _originalFetch.call(this, url, options);
+};
 
 // ── Mobile sidebar toggle ─────────────────────────────────────────────────────
 const sidebar = document.getElementById('sidebar');
